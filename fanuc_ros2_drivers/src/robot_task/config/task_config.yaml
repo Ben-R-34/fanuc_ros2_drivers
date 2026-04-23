@@ -1,0 +1,72 @@
+# ============================================================
+# Robot Task — Configuration
+# ============================================================
+# Sequence: pick dice → inspect at camera → if correct pip: conveyor
+#                                         → else: set down, rotate, repeat
+#
+# Two robots share this config structure; give each its own robot_index
+# on the command line:
+#   ros2 launch robot_task task.launch.py robot_ip:=<IP> robot_index:=1
+#   ros2 launch robot_task task.launch.py robot_ip:=<IP> robot_index:=2
+#
+# robot_ip is intentionally absent — supply it at launch time.
+# ============================================================
+
+robot_task_node:
+  ros__parameters:
+
+    # ── Robot identity ───────────────────────────────────────
+    robot_name: bunsen
+    robot_index: 1          # 1 or 2 — determines which Modbus registers/coils to use
+
+    # ── Task behaviour ───────────────────────────────────────
+    desired_pip: 1           # target pip face to find (1–6)
+    max_retries: 6           # max rotation attempts before ERROR (6 = one full die)
+    approach_height_offset: 100.0   # mm above each target before descending
+    camera_settle_time: 1.0         # seconds to settle before image capture
+    camera_hold_time: 1.0           # seconds to hold at camera pose after capture
+    gripper_settle_time: 2.0        # seconds to wait after gripper command
+    camera_poll_interval: 0.5       # seconds between camera-free checks
+    camera_claim_delay: 0.1         # seconds after claiming before collision re-check
+
+    # ── Modbus server ────────────────────────────────────────
+    modbus_host: localhost
+    modbus_port: 502
+
+    # ── Dice pickup pose (cartesian, mm / deg) ───────────────
+    dice_x: 454.079
+    dice_y: -1.565
+    dice_z: -116.954
+    dice_w: 179.0
+    dice_p: 0.0
+    dice_r: 0.0
+
+    # ── Camera inspection pose (cartesian, mm / deg) ─────────
+    camera_x: 516.265
+    camera_y: -963.244
+    camera_z: 921.766
+    camera_w: -2.3
+    camera_p: -87.916
+    camera_r: 90.260
+
+    # ── Conveyor deposit pose (cartesian, mm / deg) ──────────
+    conveyor_x: 400.0   # ← CALIBRATE
+    conveyor_y: 600.0   # ← CALIBRATE
+    conveyor_z: -100.0  # ← CALIBRATE
+    conveyor_w: 180.0
+    conveyor_p: 0.0
+    conveyor_r: 0.0
+
+    # ── Gripper (mm / N) ─────────────────────────────────────
+    gripper_open_width: 120.0
+    gripper_close_width: 75.0    # ← CALIBRATE to object size
+    gripper_force: 30.0
+
+    # ── Home joint pose (deg) ────────────────────────────────
+    # Robot returns here between every horizontal move for safety.
+    home_j1: 0.0
+    home_j2: 0.0
+    home_j3: 0.0
+    home_j4: 0.0
+    home_j5: -90.0
+    home_j6: 0.0
