@@ -1,14 +1,16 @@
 # ============================================================
 # Robot Task — Configuration
 # ============================================================
-# Sequence: pick dice → inspect at camera → if correct pip: conveyor
-#                                         → else: set down, rotate, repeat
+# Two-robot alternating pip sequence:
+#   Robot 1 (partner): finds pips 1 → 3 → 5, always places on conveyor
+#   Robot 2 (this robot): finds pips 2 → 4 → 6, places pip 6 at final_home
 #
-# Two robots share this config structure; give each its own robot_index
-# on the command line:
-#   ros2 launch robot_task task.launch.py robot_ip:=<IP> robot_index:=1
-#   ros2 launch robot_task task.launch.py robot_ip:=<IP> robot_index:=2
+# Launch each robot with its own overrides:
+#   ros2 launch robot_task task.launch.py robot_index:=1 robot_name:=bunsen
+#   ros2 launch robot_task task.launch.py robot_index:=2 robot_name:=beaker
 #
+# Poses that differ per robot are marked  ← R1  /  ← R2
+# Poses shared by both robots use the same values.
 # robot_ip is intentionally absent — supply it at launch time.
 # ============================================================
 
@@ -16,32 +18,43 @@ robot_task_node:
   ros__parameters:
 
     # ── Robot identity ───────────────────────────────────────
-    robot_name: bunsen
-    robot_index: 1          # 1 or 2 — determines which Modbus registers/coils to use
+    robot_name: bunsen          # ← R1: bunsen   |  R2: beaker
+    robot_index: 1              # ← R1: 1        |  R2: 2
+
+    # ── Conveyor namespace ───────────────────────────────────
+    # Both robots share the same conveyor action server.
+    conveyor_ns: bunsen         # namespace that hosts the Conveyor action server
+
+    # ── Proximity sensor side ────────────────────────────────
+    # Which field of ProxReadings to watch for this robot's end of the belt.
+    #   R1 watches the 'right' side (dice arrives from R2's end)
+    #   R2 watches the 'left'  side (dice arrives from R1's end)
+    prox_sensor_side: left      # ← R1: right    |  R2: left    ← CALIBRATE
 
     # ── Task behaviour ───────────────────────────────────────
-    desired_pip: 1           # target pip face to find (1–6)
-    max_retries: 6           # max rotation attempts before ERROR (6 = one full die)
+    max_retries: 6              # max rotation attempts before ERROR (6 = one full die)
     approach_height_offset: 100.0   # mm above each target before descending
-    camera_settle_time: 1.0         # seconds to settle before image capture
-    camera_hold_time: 1.0           # seconds to hold at camera pose after capture
-    gripper_settle_time: 2.0        # seconds to wait after gripper command
-    camera_poll_interval: 0.5       # seconds between camera-free checks
+    camera_settle_time: 1.0         # seconds to settle before requesting capture
+    capture_timeout: 10.0           # seconds to wait for camera server to clear coil
+    camera_poll_interval: 0.5       # seconds between camera-free coil checks
     camera_claim_delay: 0.1         # seconds after claiming before collision re-check
+    gripper_settle_time: 2.0        # seconds to wait after each gripper command
+    sensor_poll_interval: 0.2       # seconds between Modbus sensor-coil polls
 
     # ── Modbus server ────────────────────────────────────────
     modbus_host: localhost
     modbus_port: 502
 
-    # ── Dice pickup pose (cartesian, mm / deg) ───────────────
-    dice_x: 454.079
-    dice_y: -1.565
-    dice_z: -116.954
+    # ── Dice initial pickup pose (R1 cycle 0 only) ───────────
+    # R2 never uses these; they are ignored for robot_index=2.
+    dice_x: 454.079             # ← CALIBRATE
+    dice_y: -1.565              # ← CALIBRATE
+    dice_z: -116.954            # ← CALIBRATE
     dice_w: 179.0
     dice_p: 0.0
     dice_r: 0.0
 
-    # ── Camera inspection pose (cartesian, mm / deg) ─────────
+    # ── Camera inspection pose (shared) ─────────────────────
     camera_x: 516.265
     camera_y: -963.244
     camera_z: 921.766
@@ -49,21 +62,40 @@ robot_task_node:
     camera_p: -87.916
     camera_r: 90.260
 
-    # ── Conveyor deposit pose (cartesian, mm / deg) ──────────
-    conveyor_x: 400.0   # ← CALIBRATE
-    conveyor_y: 600.0   # ← CALIBRATE
-    conveyor_z: -100.0  # ← CALIBRATE
-    conveyor_w: 180.0
-    conveyor_p: 0.0
-    conveyor_r: 0.0
+    # ── Conveyor pickup pose (this robot's end of the belt) ──
+    # Where this robot reaches down to grab the dice off the conveyor.
+    conveyor_pickup_x: 300.0    # ← CALIBRATE per robot
+    conveyor_pickup_y: 500.0    # ← CALIBRATE per robot
+    conveyor_pickup_z: -100.0   # ← CALIBRATE per robot
+    conveyor_pickup_w: 180.0
+    conveyor_pickup_p: 0.0
+    conveyor_pickup_r: 0.0
+
+    # ── Conveyor drop pose (toward the other robot's end) ────
+    # Where this robot sets the dice down before starting the belt.
+    conveyor_drop_x: 400.0      # ← CALIBRATE per robot
+    conveyor_drop_y: 600.0      # ← CALIBRATE per robot
+    conveyor_drop_z: -100.0     # ← CALIBRATE per robot
+    conveyor_drop_w: 180.0
+    conveyor_drop_p: 0.0
+    conveyor_drop_r: 0.0
+
+    # ── Final home pose (R2 cycle 2 only — pip 6 resting spot) ─
+    # R1 never uses these; they are ignored for robot_index=1.
+    final_home_x: 200.0         # ← CALIBRATE
+    final_home_y: 400.0         # ← CALIBRATE
+    final_home_z: -100.0        # ← CALIBRATE
+    final_home_w: 180.0
+    final_home_p: 0.0
+    final_home_r: 0.0
 
     # ── Gripper (mm / N) ─────────────────────────────────────
     gripper_open_width: 120.0
-    gripper_close_width: 75.0    # ← CALIBRATE to object size
+    gripper_close_width: 75.0   # ← CALIBRATE to dice size
     gripper_force: 30.0
 
     # ── Home joint pose (deg) ────────────────────────────────
-    # Robot returns here between every horizontal move for safety.
+    # Robot returns here between every horizontal cartesian move for safety.
     home_j1: 0.0
     home_j2: 0.0
     home_j3: 0.0

@@ -52,8 +52,10 @@ COIL_PIP_5_DONE                 = 8
 COIL_PIP_6_DONE                 = 9
 COIL_ROBOT_1_CAPTURE_REQUEST    = 10
 COIL_ROBOT_2_CAPTURE_REQUEST    = 11
+COIL_R1_SENSOR_TRIPPED          = 12   # R1's conveyor proximity sensor tripped (dice at R1's end)
+COIL_R2_SENSOR_TRIPPED          = 13   # R2's conveyor proximity sensor tripped (dice at R2's end)
 
-TOTAL_COILS = 12
+TOTAL_COILS = 14
 
 # ── Robot state values (written to REG_ROBOT_x_STATE) ────────────────────
 ROBOT_STATE_IDLE        = 0
@@ -90,6 +92,16 @@ def reg_robot_state(robot_index: int) -> int:
 
 def reg_pip_result(robot_index: int) -> int:
     return REG_ROBOT_1_PIP_RESULT if robot_index == 1 else REG_ROBOT_2_PIP_RESULT
+
+
+def coil_own_sensor(robot_index: int) -> int:
+    """Return the SENSOR_TRIPPED coil for this robot's end of the conveyor."""
+    return COIL_R1_SENSOR_TRIPPED if robot_index == 1 else COIL_R2_SENSOR_TRIPPED
+
+
+def coil_other_sensor(robot_index: int) -> int:
+    """Return the SENSOR_TRIPPED coil for the other robot's end of the conveyor."""
+    return COIL_R2_SENSOR_TRIPPED if robot_index == 1 else COIL_R1_SENSOR_TRIPPED
 
 
 def coil_pip_done(pip: int) -> int:

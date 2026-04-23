@@ -24,6 +24,8 @@ from modbus_server.register_map import (
     coil_robot_camera,
     coil_other_robot_camera,
     coil_capture_request,
+    coil_own_sensor,
+    coil_other_sensor,
     coil_pip_done,
     reg_robot_state,
     reg_pip_result,
@@ -151,6 +153,25 @@ class RobotModbusClient:
         if result.isError():
             return False
         return bool(result.bits[0])
+
+    # ------------------------------------------------------------------
+    # Conveyor sensor coils
+    # ------------------------------------------------------------------
+
+    def set_own_sensor_tripped(self, tripped: bool):
+        """Write our SENSOR_TRIPPED coil so the other robot can see it."""
+        self._write_coil(coil_own_sensor(self._robot_index), tripped)
+
+    def is_other_sensor_tripped(self) -> bool:
+        """Return True if the other robot has set its SENSOR_TRIPPED coil."""
+        result = self._client.read_coils(coil_other_sensor(self._robot_index), count=1)
+        if result.isError():
+            return False
+        return bool(result.bits[0])
+
+    def clear_other_sensor(self):
+        """Acknowledge the other robot's sensor — clear its SENSOR_TRIPPED coil."""
+        self._write_coil(coil_other_sensor(self._robot_index), False)
 
     # ------------------------------------------------------------------
     # Low-level helpers with simple retry
