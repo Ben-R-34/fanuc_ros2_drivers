@@ -118,6 +118,7 @@ class ModbusServerNode(Node):
             'r1_ready', 'r2_ready',
             'r1_cam',   'r2_cam',
             'pip1', 'pip2', 'pip3', 'pip4', 'pip5', 'pip6',
+            'r1_capture_req', 'r2_capture_req',
         ]
         coil_str = '  '.join(
             f"{name}={'1' if v else '0'}"
@@ -125,7 +126,8 @@ class ModbusServerNode(Node):
         )
         self.get_logger().info(
             f"Modbus state | "
-            f"r1_state={regs[0]}  r2_state={regs[1]} | {coil_str}"
+            f"r1_state={regs[0]}  r2_state={regs[1]}  "
+            f"r1_pip={regs[2]}  r2_pip={regs[3]} | {coil_str}"
         )
 
     # ------------------------------------------------------------------

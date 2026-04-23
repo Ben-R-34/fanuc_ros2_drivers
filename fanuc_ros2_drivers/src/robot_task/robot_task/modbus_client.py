@@ -23,8 +23,10 @@ from modbus_server.register_map import (
     coil_robot_ready,
     coil_robot_camera,
     coil_other_robot_camera,
+    coil_capture_request,
     coil_pip_done,
     reg_robot_state,
+    reg_pip_result,
     TOTAL_COILS,
     TOTAL_REGISTERS,
 )
@@ -106,6 +108,35 @@ class RobotModbusClient:
         if result.isError():
             return False
         return all(result.bits[:2])
+
+    # ------------------------------------------------------------------
+    # Capture request / pip result handshake
+    # ------------------------------------------------------------------
+
+    def request_capture(self):
+        """Set our CAPTURE_REQUEST coil to ask the camera server for a capture."""
+        self._write_coil(coil_capture_request(self._robot_index), True)
+
+    def is_capture_pending(self) -> bool:
+        """Return True while the camera server has not yet cleared our request coil."""
+        result = self._client.read_coils(
+            coil_capture_request(self._robot_index), count=1
+        )
+        if result.isError():
+            return True  # treat read error as still pending to avoid premature advance
+        return bool(result.bits[0])
+
+    def read_pip_result(self) -> int:
+        """
+        Read our PIP_RESULT holding register.
+        Returns pip count (1–6) written by the camera server, or 0 on failure.
+        """
+        result = self._client.read_holding_registers(
+            reg_pip_result(self._robot_index), count=1
+        )
+        if result.isError():
+            return 0
+        return int(result.registers[0])
 
     # ------------------------------------------------------------------
     # Pip done coils

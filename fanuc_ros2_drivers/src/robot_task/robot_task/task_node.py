@@ -189,10 +189,10 @@ class RobotTaskNode(Node):
         self.declare_parameter('max_retries',            6)
         self.declare_parameter('approach_height_offset', 100.0)
         self.declare_parameter('camera_settle_time',     1.0)
-        self.declare_parameter('camera_hold_time',       1.0)
         self.declare_parameter('gripper_settle_time',    2.0)
         self.declare_parameter('camera_poll_interval',   0.5)
         self.declare_parameter('camera_claim_delay',     0.1)
+        self.declare_parameter('capture_timeout',        10.0)
         self.declare_parameter('modbus_host',            'localhost')
         self.declare_parameter('modbus_port',            502)
 
@@ -484,6 +484,29 @@ class RobotTaskNode(Node):
         except Exception as exc:
             self.get_logger().warn(f"Modbus release_camera failed: {exc}")
 
+    def _mb_request_capture_and_wait(self) -> int:
+        """
+        Set our capture request coil, wait for the camera server to clear it,
+        then return the pip count from the PIP_RESULT register.
+        Returns 0 if the camera server reports failure or timeout occurs.
+        """
+        timeout = self.get_parameter('capture_timeout').value
+        poll    = self.get_parameter('camera_poll_interval').value
+
+        self._modbus.request_capture()
+
+        deadline = time.time() + timeout
+        while not self._shutdown_event.is_set():
+            if not self._modbus.is_capture_pending():
+                return self._modbus.read_pip_result()
+            if time.time() > deadline:
+                self.get_logger().warn(
+                    f"Capture timeout after {timeout:.0f}s — returning 0"
+                )
+                return 0
+            time.sleep(poll)
+        return 0
+
     def _mb_set_pip_done(self, pip: int):
         try:
             self._modbus.set_pip_done(pip)
@@ -601,30 +624,21 @@ class RobotTaskNode(Node):
         settle = self.get_parameter('camera_settle_time').value
         if settle > 0:
             self.get_logger().info(
-                f"[INSPECT_AT_CAMERA] Settling {settle:.1f}s before capture"
+                f"[INSPECT_AT_CAMERA] Settling {settle:.1f}s before requesting capture"
             )
             await loop.run_in_executor(None, time.sleep, settle)
 
-        # ── Vision call placeholder ────────────────────────────────────
-        # Replace this block with your partner's pip-detection call.
-        # It should return an int in [1, 6] or -1 on failure.
-        # Example:
-        #   from my_vision_pkg import detect_pip_count
-        #   self._last_pip_count = await loop.run_in_executor(
-        #       None, detect_pip_count
-        #   )
-        self._last_pip_count = -1   # placeholder — no real capture yet
-        # ──────────────────────────────────────────────────────────────
-
         self.get_logger().info(
-            f"[INSPECT_AT_CAMERA] Detected pip count: {self._last_pip_count} "
-            f"(desired: {self.desired_pip})"
+            "[INSPECT_AT_CAMERA] Requesting capture from camera server"
+        )
+        self._last_pip_count = await loop.run_in_executor(
+            None, self._mb_request_capture_and_wait
         )
 
-        hold = self.get_parameter('camera_hold_time').value
-        if hold > 0:
-            await loop.run_in_executor(None, time.sleep, hold)
-
+        self.get_logger().info(
+            f"[INSPECT_AT_CAMERA] pip result: {self._last_pip_count} "
+            f"(desired: {self.desired_pip})"
+        )
         return State.ASCEND_FROM_CAMERA
 
     async def _handle_ascend_from_camera(self):
