@@ -45,11 +45,14 @@ robot_task_node:
     modbus_host: localhost
     modbus_port: 502
 
-    # ── Dice initial pickup pose (R1 cycle 0 only) ───────────
-    # R2 never uses these; they are ignored for robot_index=2.
-    dice_x: 454.079             # ← CALIBRATE
-    dice_y: -1.565              # ← CALIBRATE
-    dice_z: -116.954            # ← CALIBRATE
+    # ── Dice pose ────────────────────────────────────────────
+    # R1: initial pickup location (cycle 0 only).
+    # R2: stable rotation setdown surface — calibrate to a flat spot within
+    #     R2's reach that is NOT the conveyor (dice is placed here for rotation,
+    #     then re-picked before the next camera inspection).
+    dice_x: 454.079             # ← CALIBRATE per robot
+    dice_y: -1.565              # ← CALIBRATE per robot
+    dice_z: -116.954            # ← CALIBRATE per robot
     dice_w: 179.0
     dice_p: 0.0
     dice_r: 0.0
