@@ -20,17 +20,28 @@ from robot_task.robot1_node import Robot1TaskNode
 from robot_task.robot2_node import Robot2TaskNode
 
 
+def _peek_robot_index() -> int:
+    """Read robot_index from the ROS2 --params-file before node creation."""
+    for i, arg in enumerate(sys.argv):
+        if arg == '--params-file' and i + 1 < len(sys.argv):
+            try:
+                import yaml
+                with open(sys.argv[i + 1]) as f:
+                    params = yaml.safe_load(f)
+                for node_params in params.values():
+                    if isinstance(node_params, dict):
+                        ros_params = node_params.get('ros__parameters', {})
+                        if 'robot_index' in ros_params:
+                            return int(ros_params['robot_index'])
+            except Exception:
+                pass
+    return 1
+
+
 def main(args=None):
     rclpy.init(args=args)
 
-    robot_index = 1
-    for arg in (args or sys.argv):
-        if isinstance(arg, str) and 'robot_index:=' in arg:
-            try:
-                robot_index = int(arg.split(':=')[1])
-            except ValueError:
-                pass
-
+    robot_index = _peek_robot_index()
     node = Robot1TaskNode() if robot_index == 1 else Robot2TaskNode()
 
     executor = MultiThreadedExecutor()

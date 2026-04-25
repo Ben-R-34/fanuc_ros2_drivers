@@ -77,10 +77,10 @@ class ModbusServerNode(Node):
 
     def _build_context(self) -> ModbusServerContext:
         store = ModbusSlaveContext(
-            di=ModbusSequentialDataBlock(0, [0]),
-            co=ModbusSequentialDataBlock(0, [False] * TOTAL_COILS),
-            hr=ModbusSequentialDataBlock(0, [0]   * TOTAL_REGISTERS),
-            ir=ModbusSequentialDataBlock(0, [0]),
+            di=ModbusSequentialDataBlock(1, [0]),
+            co=ModbusSequentialDataBlock(1, [False] * TOTAL_COILS),
+            hr=ModbusSequentialDataBlock(1, [0]   * TOTAL_REGISTERS),
+            ir=ModbusSequentialDataBlock(1, [0]),
         )
         return ModbusServerContext(slaves=store, single=True)
 

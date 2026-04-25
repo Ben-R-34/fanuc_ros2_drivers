@@ -21,17 +21,102 @@
 # robot_ip is intentionally absent — supply it at launch time or via .env.
 # ============================================================
 
+#For Bunsen (R1), set robot_index to 1 and adjust all ← R1 values.
+# robot_task_node:
+#   ros__parameters:
+
+#     # ── Robot identity ───────────────────────────────────────
+#     robot_name: bunsen          # ← R1: bunsen   |  R2: beaker
+#     robot_index: 1              # ← R1: 1        |  R2: 2
+
+#     # ── Conveyor namespaces ──────────────────────────────────
+#     # Each robot has a dedicated drop belt and pickup belt.
+#     drop_conveyor_ns:   bunsen  # ← R1: odd conv  |  R2: even conv  ← CALIBRATE
+#     pickup_conveyor_ns: beaker  # ← R1: even conv |  R2: odd conv   ← CALIBRATE
+#     drop_conveyor_cmd:  forward # command sent to start the drop conveyor
+
+#     # ── Proximity sensor ─────────────────────────────────────
+#     # Which field of ProxReadings signals dice arrival on the pickup belt.
+#     prox_sensor_side: left      # ← R1: right?   |  R2: left?       ← CALIBRATE
+
+#     # ── Task behaviour ───────────────────────────────────────
+#     max_retries: 6              # max rotation attempts before ERROR (6 = one full die)
+#     approach_height_offset: 100.0   # mm above each target before descending
+#     camera_settle_time: 1.0         # seconds to settle before requesting capture
+#     capture_timeout: 10.0           # seconds to wait for camera server to clear coil
+#     camera_poll_interval: 0.5       # seconds between camera-free coil checks
+#     camera_claim_delay: 0.1         # seconds after claiming before collision re-check
+#     gripper_settle_time: 2.0        # seconds to wait after each gripper command
+#     sensor_poll_interval: 0.2       # seconds between prox sensor polls
+
+#     # ── Modbus server ────────────────────────────────────────
+#     modbus_host: localhost
+#     modbus_port: 1502
+
+#     # ── Dice pose ────────────────────────────────────────────
+#     # R1: initial pickup location (cycle 0 only).
+#     # R2: stable rotation setdown surface — a flat spot within R2's reach,
+#     #     NOT on the conveyor belt.  R2 places dice here for every rotation
+#     #     attempt, then re-picks from the same spot.
+#     dice_x: 454.079             # ← CALIBRATE per robot
+#     dice_y: -1.565              # ← CALIBRATE per robot
+#     dice_z: -116.954            # ← CALIBRATE per robot
+#     dice_w: 179.0
+#     dice_p: 0.0
+#     dice_r: 0.0
+
+#     # ── Camera inspection pose (shared) ─────────────────────
+#     camera_x: 516.265
+#     camera_y: -963.244
+#     camera_z: 921.766
+#     camera_w: -2.3
+#     camera_p: -87.916
+#     camera_r: 90.260
+
+#     # ── Conveyor pickup pose (this robot's end of its pickup belt) ───
+#     conveyor_pickup_x: 300.0    # ← CALIBRATE per robot
+#     conveyor_pickup_y: 500.0    # ← CALIBRATE per robot
+#     conveyor_pickup_z: -100.0   # ← CALIBRATE per robot
+#     conveyor_pickup_w: 180.0
+#     conveyor_pickup_p: 0.0
+#     conveyor_pickup_r: 0.0
+
+#     # ── Conveyor drop pose (this robot's placement on its drop belt) ─
+#     conveyor_drop_x: 400.0      # ← CALIBRATE per robot
+#     conveyor_drop_y: 600.0      # ← CALIBRATE per robot
+#     conveyor_drop_z: -100.0     # ← CALIBRATE per robot
+#     conveyor_drop_w: 180.0
+#     conveyor_drop_p: 0.0
+#     conveyor_drop_r: 0.0
+
+#     # ── Gripper (mm / N) ─────────────────────────────────────
+#     # R1 uses OnRobot (width + force).
+#     # R2 uses Schunk ('open' if width >= gripper_open_width, else 'close').
+#     gripper_open_width: 120.0
+#     gripper_close_width: 75.0   # ← CALIBRATE to dice size
+#     gripper_force: 30.0
+
+#     # ── Home joint pose (deg) ────────────────────────────────
+#     # Robot returns here between every cartesian move for safety.
+#     home_j1: 0.0
+#     home_j2: 0.0
+#     home_j3: 0.0
+#     home_j4: 0.0
+#     home_j5: -90.0
+#     home_j6: 0.0
+
+#For Beaker (R2), set robot_index to 2 and adjust all ← R2 values.
 robot_task_node:
   ros__parameters:
 
     # ── Robot identity ───────────────────────────────────────
-    robot_name: bunsen          # ← R1: bunsen   |  R2: beaker
-    robot_index: 1              # ← R1: 1        |  R2: 2
+    robot_name: beaker          # ← R1: bunsen   |  R2: beaker
+    robot_index: 2              # ← R1: 1        |  R2: 2
 
     # ── Conveyor namespaces ──────────────────────────────────
     # Each robot has a dedicated drop belt and pickup belt.
-    drop_conveyor_ns:   bunsen  # ← R1: odd conv  |  R2: even conv  ← CALIBRATE
-    pickup_conveyor_ns: beaker  # ← R1: even conv |  R2: odd conv   ← CALIBRATE
+    drop_conveyor_ns:   beaker  # ← R1: odd conv  |  R2: even conv  ← CALIBRATE
+    pickup_conveyor_ns: bunsen  # ← R1: even conv |  R2: odd conv   ← CALIBRATE
     drop_conveyor_cmd:  forward # command sent to start the drop conveyor
 
     # ── Proximity sensor ─────────────────────────────────────
@@ -57,36 +142,36 @@ robot_task_node:
     # R2: stable rotation setdown surface — a flat spot within R2's reach,
     #     NOT on the conveyor belt.  R2 places dice here for every rotation
     #     attempt, then re-picks from the same spot.
-    dice_x: 454.079             # ← CALIBRATE per robot
-    dice_y: -1.565              # ← CALIBRATE per robot
-    dice_z: -116.954            # ← CALIBRATE per robot
-    dice_w: 179.0
-    dice_p: 0.0
-    dice_r: 0.0
+    dice_x: 455.668             # ← CALIBRATE per robot
+    dice_y: -3.726              # ← CALIBRATE per robot
+    dice_z: -181.552            # ← CALIBRATE per robot
+    dice_w: 177.775
+    dice_p: -0.535
+    dice_r: -152.965
 
     # ── Camera inspection pose (shared) ─────────────────────
-    camera_x: 516.265
-    camera_y: -963.244
-    camera_z: 921.766
-    camera_w: -2.3
-    camera_p: -87.916
-    camera_r: 90.260
+    camera_x: 483.417
+    camera_y: 1037.056
+    camera_z: 874.447
+    camera_w: 88.226
+    camera_p: -62.245
+    camera_r: 179.623
 
     # ── Conveyor pickup pose (this robot's end of its pickup belt) ───
-    conveyor_pickup_x: 300.0    # ← CALIBRATE per robot
-    conveyor_pickup_y: 500.0    # ← CALIBRATE per robot
-    conveyor_pickup_z: -100.0   # ← CALIBRATE per robot
-    conveyor_pickup_w: 180.0
-    conveyor_pickup_p: 0.0
-    conveyor_pickup_r: 0.0
+    conveyor_pickup_x: -200.968    # ← CALIBRATE per robot
+    conveyor_pickup_y: 718.113    # ← CALIBRATE per robot
+    conveyor_pickup_z: 11.311   # ← CALIBRATE per robot
+    conveyor_pickup_w: 177.949
+    conveyor_pickup_p: 1.271
+    conveyor_pickup_r: 119.760
 
     # ── Conveyor drop pose (this robot's placement on its drop belt) ─
-    conveyor_drop_x: 400.0      # ← CALIBRATE per robot
-    conveyor_drop_y: 600.0      # ← CALIBRATE per robot
-    conveyor_drop_z: -100.0     # ← CALIBRATE per robot
-    conveyor_drop_w: 180.0
-    conveyor_drop_p: 0.0
-    conveyor_drop_r: 0.0
+    conveyor_drop_x: 136.856      # ← CALIBRATE per robot
+    conveyor_drop_y: 718.113      # ← CALIBRATE per robot
+    conveyor_drop_z: 11.311      # ← CALIBRATE per robot
+    conveyor_drop_w: 177.949
+    conveyor_drop_p: 1.271
+    conveyor_drop_r: 119.760
 
     # ── Gripper (mm / N) ─────────────────────────────────────
     # R1 uses OnRobot (width + force).
