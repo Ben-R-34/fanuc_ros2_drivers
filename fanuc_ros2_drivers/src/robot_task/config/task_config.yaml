@@ -88,15 +88,6 @@ robot_task_node:
     conveyor_drop_p: 0.0
     conveyor_drop_r: 0.0
 
-    # ── Final home pose (R2 cycle 2 only — pip 6 resting spot) ──────
-    # R1 never uses these.
-    final_home_x: 200.0         # ← CALIBRATE
-    final_home_y: 400.0         # ← CALIBRATE
-    final_home_z: -100.0        # ← CALIBRATE
-    final_home_w: 180.0
-    final_home_p: 0.0
-    final_home_r: 0.0
-
     # ── Gripper (mm / N) ─────────────────────────────────────
     # R1 uses OnRobot (width + force).
     # R2 uses Schunk ('open' if width >= gripper_open_width, else 'close').

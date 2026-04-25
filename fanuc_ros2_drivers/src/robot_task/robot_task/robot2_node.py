@@ -37,7 +37,7 @@ from fanuc_interfaces.action import SchunkGripper
 
 from robot_task.base_node import RobotTaskBase
 from robot_task.states import State
-from modbus_server.register_map import ROBOT_STATE_TO_CONVEYOR
+from modbus_server.register_map import ROBOT_STATE_TO_CONVEYOR  # used in _handle_safe_home_to_final
 
 
 class Robot2TaskNode(RobotTaskBase):
@@ -88,7 +88,9 @@ class Robot2TaskNode(RobotTaskBase):
     def _post_rotate_pick_state(self) -> State:
         return State.OPEN_GRIPPER
 
-    # ── Final home placement (cycle 2 only) ───────────────────────────
+    # ── Final placement at dice_pose (cycle 2 only) ───────────────────
+    # Per spec: "set the dice down at the dice position" after finding pip 6.
+    # dice_pose is also R2's rotation setdown surface — the same stable spot.
 
     async def _handle_safe_home_to_final(self):
         self.get_logger().info("[SAFE_HOME_TO_FINAL]")
@@ -99,22 +101,22 @@ class Robot2TaskNode(RobotTaskBase):
 
     async def _handle_approach_final_home(self):
         self.get_logger().info("[APPROACH_FINAL_HOME]")
-        await self._send_cart_pose(**self._approach(self.final_home_pose))
+        await self._send_cart_pose(**self._approach(self.dice_pose))
         return State.DESCEND_FINAL_HOME
 
     async def _handle_descend_final_home(self):
         self.get_logger().info("[DESCEND_FINAL_HOME]")
-        await self._send_cart_pose(**self.final_home_pose)
+        await self._send_cart_pose(**self.dice_pose)
         return State.RELEASE_FINAL
 
     async def _handle_release_final(self):
-        self.get_logger().info("[RELEASE_FINAL] placing dice at final home position")
+        self.get_logger().info("[RELEASE_FINAL] placing dice at dice_pose (final rest)")
         await self._send_gripper(self.gripper_open_width, force=30)
         return State.ASCEND_FINAL_HOME
 
     async def _handle_ascend_final_home(self):
         self.get_logger().info("[ASCEND_FINAL_HOME]")
-        await self._send_cart_pose(**self._approach(self.final_home_pose))
+        await self._send_cart_pose(**self._approach(self.dice_pose))
         return State.FINAL_HOME
 
     async def execute_task(self):

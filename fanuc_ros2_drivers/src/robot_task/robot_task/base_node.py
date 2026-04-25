@@ -140,14 +140,6 @@ class RobotTaskBase(Node):
         self.declare_parameter('conveyor_drop_p',    0.0)
         self.declare_parameter('conveyor_drop_r',    0.0)
 
-        # Final home pose (R2 cycle 2 — pip 6 resting spot)
-        self.declare_parameter('final_home_x',  200.0)
-        self.declare_parameter('final_home_y',  400.0)
-        self.declare_parameter('final_home_z', -100.0)
-        self.declare_parameter('final_home_w',  180.0)
-        self.declare_parameter('final_home_p',    0.0)
-        self.declare_parameter('final_home_r',    0.0)
-
         # Camera inspection pose
         self.declare_parameter('camera_x',  516.265)
         self.declare_parameter('camera_y', -963.244)
@@ -186,10 +178,6 @@ class RobotTaskBase(Node):
     @property
     def conveyor_drop_pose(self):
         return {k: self.get_parameter(f'conveyor_drop_{k}').value for k in ('x','y','z','w','p','r')}
-
-    @property
-    def final_home_pose(self):
-        return {k: self.get_parameter(f'final_home_{k}').value for k in ('x','y','z','w','p','r')}
 
     @property
     def camera_pose(self):
@@ -507,6 +495,7 @@ class RobotTaskBase(Node):
         loop = asyncio.get_running_loop()
         await loop.run_in_executor(None, self._mb_set_state, ROBOT_STATE_HOMING)
         await self._send_joint_pose(self.home_joints)
+        await self._send_gripper(self.gripper_open_width, force=30)
         await loop.run_in_executor(None, self._mb_set_ready, True)
         return self._FIRST_STATE_AFTER_HOME
 
