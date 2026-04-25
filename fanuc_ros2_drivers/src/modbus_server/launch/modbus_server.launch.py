@@ -11,7 +11,7 @@ def generate_launch_description():
             output='screen',
             parameters=[{
                 'host': '0.0.0.0',
-                'port': 502,
+                'port': 1502,
                 'log_interval': 10.0,
             }],
         )

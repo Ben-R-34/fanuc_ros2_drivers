@@ -11,7 +11,7 @@ def generate_launch_description():
             output='screen',
             parameters=[{
                 'modbus_host':     'localhost',
-                'modbus_port':     502,
+                'modbus_port':     1502,
                 'poll_interval':   0.1,
                 'camera_index':    0,
                 'capture_timeout': 5.0,

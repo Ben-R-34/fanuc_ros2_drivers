@@ -42,17 +42,17 @@ class ModbusServerNode(Node):
     Parameters
     ----------
     host : str   Bind address for the TCP server  (default: 0.0.0.0)
-    port : int   TCP port                          (default: 502)
+    port : int   TCP port                          (default: 1502)
     log_interval : float  Seconds between state log prints (default: 10.0, 0 = off)
     """
 
     def __init__(self):
         super().__init__('modbus_server_node')
         self.declare_parameter('host', '0.0.0.0')
-        self.declare_parameter('port', 502)
+        self.declare_parameter('port', 1502)
         self.declare_parameter('log_interval', 10.0)
 
-        self._context = self._build_context()
+        self._mb_context = self._build_context()
 
         # Start the pymodbus server in its own asyncio event loop / thread
         self._server_loop = asyncio.new_event_loop()
@@ -102,7 +102,7 @@ class ModbusServerNode(Node):
         port = self.get_parameter('port').value
         self.get_logger().info(f"Modbus TCP server listening on {host}:{port}")
         # StartAsyncTcpServer blocks until the event loop is stopped
-        await StartAsyncTcpServer(context=self._context, address=(host, port))
+        await StartAsyncTcpServer(context=self._mb_context, address=(host, port))
 
     # ------------------------------------------------------------------
     # Debug logging
@@ -110,7 +110,7 @@ class ModbusServerNode(Node):
 
     def _log_state(self):
         """Periodically log all register and coil values."""
-        store = self._context[0]
+        store = self._mb_context[0]
         regs  = store.getValues(3, 0, TOTAL_REGISTERS)
         coils = store.getValues(1, 0, TOTAL_COILS)
 

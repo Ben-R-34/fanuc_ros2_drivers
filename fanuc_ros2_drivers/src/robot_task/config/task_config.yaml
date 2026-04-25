@@ -50,7 +50,7 @@ robot_task_node:
 
     # ── Modbus server ────────────────────────────────────────
     modbus_host: localhost
-    modbus_port: 502
+    modbus_port: 1502
 
     # ── Dice pose ────────────────────────────────────────────
     # R1: initial pickup location (cycle 0 only).

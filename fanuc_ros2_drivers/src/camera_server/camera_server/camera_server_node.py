@@ -56,7 +56,7 @@ class CameraServerNode(Node):
     def __init__(self):
         super().__init__('camera_server_node')
         self.declare_parameter('modbus_host',   'localhost')
-        self.declare_parameter('modbus_port',   502)
+        self.declare_parameter('modbus_port',   1502)
         self.declare_parameter('poll_interval', 0.1)
         self.declare_parameter('camera_index',  0)
         self.declare_parameter('capture_timeout', 5.0)

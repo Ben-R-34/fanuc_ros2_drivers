@@ -109,7 +109,7 @@ class RobotTaskBase(Node):
         self.declare_parameter('max_retries',            6)
         self.declare_parameter('sensor_poll_interval',   0.2)
         self.declare_parameter('modbus_host',            'localhost')
-        self.declare_parameter('modbus_port',            502)
+        self.declare_parameter('modbus_port',            1502)
 
         # Conveyor namespaces — each robot has a dedicated drop and pickup belt
         self.declare_parameter('drop_conveyor_ns',    'bunsen')  # namespace of this robot's drop belt
