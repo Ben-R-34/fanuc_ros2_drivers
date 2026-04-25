@@ -24,8 +24,6 @@ from modbus_server.register_map import (
     coil_robot_camera,
     coil_other_robot_camera,
     coil_capture_request,
-    coil_own_sensor,
-    coil_other_sensor,
     coil_pip_done,
     reg_robot_state,
     reg_pip_result,
@@ -66,7 +64,6 @@ class RobotModbusClient:
     # ------------------------------------------------------------------
 
     def set_state(self, state_value: int):
-        """Write our robot state integer to the holding register."""
         self._write_register(reg_robot_state(self._robot_index), state_value)
 
     # ------------------------------------------------------------------
@@ -81,29 +78,21 @@ class RobotModbusClient:
     # ------------------------------------------------------------------
 
     def claim_camera(self):
-        """Assert our camera_active coil."""
         self._write_coil(coil_robot_camera(self._robot_index), True)
 
     def release_camera(self):
-        """Clear our camera_active coil."""
         self._write_coil(coil_robot_camera(self._robot_index), False)
 
     def other_robot_has_camera(self) -> bool:
-        """Return True if the other robot's camera_active coil is set."""
         result = self._client.read_coils(
             coil_other_robot_camera(self._robot_index), count=1
         )
         if result.isError():
-            return False  # assume free on read error rather than blocking forever
+            return False
         return bool(result.bits[0])
 
     def camera_collision(self) -> bool:
-        """
-        Return True if BOTH robots have claimed the camera simultaneously.
-
-        Called immediately after claim_camera() to detect the rare TOCTOU race.
-        If True, the caller should release_camera() and go back to WAIT_FOR_CAMERA.
-        """
+        """Return True if both robots claimed the camera simultaneously (TOCTOU race)."""
         result = self._client.read_coils(
             min(coil_robot_camera(1), coil_robot_camera(2)), count=2
         )
@@ -116,23 +105,17 @@ class RobotModbusClient:
     # ------------------------------------------------------------------
 
     def request_capture(self):
-        """Set our CAPTURE_REQUEST coil to ask the camera server for a capture."""
         self._write_coil(coil_capture_request(self._robot_index), True)
 
     def is_capture_pending(self) -> bool:
-        """Return True while the camera server has not yet cleared our request coil."""
         result = self._client.read_coils(
             coil_capture_request(self._robot_index), count=1
         )
         if result.isError():
-            return True  # treat read error as still pending to avoid premature advance
+            return True
         return bool(result.bits[0])
 
     def read_pip_result(self) -> int:
-        """
-        Read our PIP_RESULT holding register.
-        Returns pip count (1–6) written by the camera server, or 0 on failure.
-        """
         result = self._client.read_holding_registers(
             reg_pip_result(self._robot_index), count=1
         )
@@ -145,7 +128,6 @@ class RobotModbusClient:
     # ------------------------------------------------------------------
 
     def set_pip_done(self, pip: int):
-        """Mark a pip value (1–6) as delivered to the conveyor."""
         self._write_coil(coil_pip_done(pip), True)
 
     def is_pip_done(self, pip: int) -> bool:
@@ -153,25 +135,6 @@ class RobotModbusClient:
         if result.isError():
             return False
         return bool(result.bits[0])
-
-    # ------------------------------------------------------------------
-    # Conveyor sensor coils
-    # ------------------------------------------------------------------
-
-    def set_own_sensor_tripped(self, tripped: bool):
-        """Write our SENSOR_TRIPPED coil so the other robot can see it."""
-        self._write_coil(coil_own_sensor(self._robot_index), tripped)
-
-    def is_other_sensor_tripped(self) -> bool:
-        """Return True if the other robot has set its SENSOR_TRIPPED coil."""
-        result = self._client.read_coils(coil_other_sensor(self._robot_index), count=1)
-        if result.isError():
-            return False
-        return bool(result.bits[0])
-
-    def clear_other_sensor(self):
-        """Acknowledge the other robot's sensor — clear its SENSOR_TRIPPED coil."""
-        self._write_coil(coil_other_sensor(self._robot_index), False)
 
     # ------------------------------------------------------------------
     # Low-level helpers with simple retry

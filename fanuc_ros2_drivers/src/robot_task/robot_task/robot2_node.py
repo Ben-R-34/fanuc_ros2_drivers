@@ -1,33 +1,38 @@
 """
 Robot 2 Task Node — pips 2 → 4 → 6
 ====================================
-Sequence per cycle:
-  Cycles 0-1 : own sensor trips → pick from conveyor → camera loop
-                 → conveyor drop → start belt reverse → wait other sensor
-  Cycle 2    : own sensor trips → pick from conveyor → camera loop
-                 → place at final_home_pose → done
+R2 always picks up from the ODD conveyor (pickup_conveyor_ns) and drops on
+the EVEN conveyor (drop_conveyor_ns).  On the final cycle (pip 6) the dice
+is placed at dice_pose instead of on the even conveyor.
+
+Full sequence:
+  [cycle 0] HOME → wait odd sensor → stop odd → pick up → camera loop (pip 2)
+            → drop on even → start even → HOME → wait odd sensor → stop odd → pick up
+  [cycle 1] camera loop (pip 4) → drop on even → start even
+            → HOME → wait odd sensor → stop odd → pick up
+  [cycle 2] camera loop (pip 6) → place at dice_pose → FINAL_HOME
 
 Rotation setdown
 ----------------
-R2 always sets the dice down at dice_pose (a fixed stable surface next to the
-robot) rather than back on the conveyor belt.  After rotation it re-picks from
-that same dice_pose before heading to the camera again.
-
-Calibrate dice_x/y/z in task_config.yaml (R2 section) to a stable flat surface
-within R2's reach that is separate from the conveyor.
+R2 always sets the dice down at dice_pose (a fixed stable surface) rather than
+back on the conveyor.  After rotation it re-picks from dice_pose.
+Calibrate dice_x/y/z in task_config.yaml to a flat surface within R2's reach.
 
 Gripper
 -------
-R2 uses the Schunk gripper (command: 'open' / 'close') rather than the OnRobot
-gripper (width / force).  _create_action_clients replaces _gripper_client with
-a SchunkGripper ActionClient, and _send_gripper maps width → open/close command.
+R2 uses the Schunk gripper ('open'/'close') — _create_action_clients replaces
+the base OnRobot client with a SchunkGripper client on /{robot_name}/schunk_gripper.
+
+Config (task_config.yaml, robot_index=2):
+  drop_conveyor_ns:   <even conveyor robot_name>
+  pickup_conveyor_ns: <odd conveyor robot_name>
+  prox_sensor_side:   <whichever side detects the odd conveyor>
 """
 
 import asyncio
 import time
 
 from rclpy.action import ActionClient
-
 from fanuc_interfaces.action import SchunkGripper
 
 from robot_task.base_node import RobotTaskBase
@@ -38,7 +43,6 @@ from modbus_server.register_map import ROBOT_STATE_TO_CONVEYOR
 class Robot2TaskNode(RobotTaskBase):
 
     _PIP_SEQUENCE           = [2, 4, 6]
-    _CONVEYOR_DIR           = 'reverse'
     _FIRST_STATE_AFTER_HOME = State.WAIT_OWN_SENSOR
 
     def __init__(self):
@@ -49,7 +53,6 @@ class Robot2TaskNode(RobotTaskBase):
     def _create_action_clients(self):
         super()._create_action_clients()
         robot_ns = self.get_parameter('robot_name').value
-        # Replace the OnRobot gripper client with the Schunk gripper client.
         self._gripper_client = ActionClient(
             self, SchunkGripper, f'/{robot_ns}/schunk_gripper'
         )
@@ -83,7 +86,6 @@ class Robot2TaskNode(RobotTaskBase):
         return State.SAFE_HOME_TO_CV_DROP
 
     def _post_rotate_pick_state(self) -> State:
-        # After rotation the dice is at dice_pose — always re-pick from there.
         return State.OPEN_GRIPPER
 
     # ── Final home placement (cycle 2 only) ───────────────────────────

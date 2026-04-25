@@ -5,16 +5,16 @@ class State(Enum):
     IDLE                 = auto()
     MOVE_HOME            = auto()
 
-    # ── Dice pickup (R1 cycle 0 initial pick; R2 after rotation setdown) ──
+    # ── Dice pickup (R1 cycle 0 initial pick; R2/R1 after rotation setdown) ─
     OPEN_GRIPPER         = auto()
     APPROACH_DICE        = auto()
     DESCEND_DICE         = auto()
     GRAB_DICE            = auto()
     ASCEND_FROM_DICE     = auto()
 
-    # ── Conveyor pickup (all cycles except R1 cycle 0) ───────────────────
-    WAIT_OWN_SENSOR      = auto()   # wait for this robot's prox sensor
-    STOP_CONVEYOR        = auto()
+    # ── Conveyor pickup: wait for dice to arrive, then grab it ────────────
+    WAIT_OWN_SENSOR      = auto()   # block until this robot's prox sensor fires
+    STOP_CONVEYOR        = auto()   # stop the pickup conveyor
     OPEN_GRIPPER_CV      = auto()
     APPROACH_CV_PICKUP   = auto()
     DESCEND_CV_PICKUP    = auto()
@@ -40,23 +40,25 @@ class State(Enum):
     ASCEND_SETDOWN       = auto()
     ROTATE_DICE          = auto()
 
-    # ── Conveyor drop + wait for other robot's sensor ─────────────────────
+    # ── Conveyor drop: place dice on drop conveyor and start belt ─────────
     SAFE_HOME_TO_CV_DROP = auto()
     APPROACH_CV_DROP     = auto()
     DESCEND_CV_DROP      = auto()
     RELEASE_CV_DROP      = auto()
     ASCEND_CV_DROP       = auto()
     START_CONVEYOR       = auto()
-    WAIT_OTHER_SENSOR    = auto()
 
-    # ── R2 cycle 2 only: final placement ──────────────────────────────────
+    # ── Cycle bookkeeping + safe return to wait position ─────────────────
+    ADVANCE_CYCLE        = auto()
+    SAFE_HOME_TO_WAIT    = auto()   # go home, then WAIT_OWN_SENSOR
+
+    # ── R2 cycle 2 only: final placement at dice_pose ─────────────────────
     SAFE_HOME_TO_FINAL   = auto()
     APPROACH_FINAL_HOME  = auto()
     DESCEND_FINAL_HOME   = auto()
     RELEASE_FINAL        = auto()
     ASCEND_FINAL_HOME    = auto()
 
-    ADVANCE_CYCLE        = auto()
     FINAL_HOME           = auto()
     COMPLETE             = auto()
     ERROR                = auto()

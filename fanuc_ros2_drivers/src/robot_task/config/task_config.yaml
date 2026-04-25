@@ -2,16 +2,23 @@
 # Robot Task — Configuration
 # ============================================================
 # Two-robot alternating pip sequence:
-#   Robot 1 (partner): finds pips 1 → 3 → 5, always places on conveyor
-#   Robot 2 (this robot): finds pips 2 → 4 → 6, places pip 6 at final_home
+#   Robot 1 (partner): finds pips 1 → 3 → 5
+#     - picks initial dice, drops on ODD conveyor
+#     - picks up from EVEN conveyor between cycles
+#   Robot 2 (this robot): finds pips 2 → 4 → 6
+#     - picks from ODD conveyor, drops on EVEN conveyor
+#     - places pip 6 at dice_pose (rotation surface)
+#
+# Two physical conveyor belts:
+#   Odd  conveyor: R1 drops → R2 picks up   (action server: /<odd_conveyor_ns>/conveyor)
+#   Even conveyor: R2 drops → R1 picks up   (action server: /<even_conveyor_ns>/conveyor)
 #
 # Launch each robot with its own overrides:
-#   ros2 launch robot_task task.launch.py robot_index:=1 robot_name:=bunsen
-#   ros2 launch robot_task task.launch.py robot_index:=2 robot_name:=beaker
+#   ros2 launch robot_task task.launch.py robot_index:=1
+#   ros2 launch robot_task task.launch.py robot_index:=2
 #
-# Poses that differ per robot are marked  ← R1  /  ← R2
-# Poses shared by both robots use the same values.
-# robot_ip is intentionally absent — supply it at launch time.
+# Values marked  ← R1  /  ← R2  differ between robots.
+# robot_ip is intentionally absent — supply it at launch time or via .env.
 # ============================================================
 
 robot_task_node:
@@ -21,15 +28,15 @@ robot_task_node:
     robot_name: bunsen          # ← R1: bunsen   |  R2: beaker
     robot_index: 1              # ← R1: 1        |  R2: 2
 
-    # ── Conveyor namespace ───────────────────────────────────
-    # Both robots share the same conveyor action server.
-    conveyor_ns: bunsen         # namespace that hosts the Conveyor action server
+    # ── Conveyor namespaces ──────────────────────────────────
+    # Each robot has a dedicated drop belt and pickup belt.
+    drop_conveyor_ns:   bunsen  # ← R1: odd conv  |  R2: even conv  ← CALIBRATE
+    pickup_conveyor_ns: beaker  # ← R1: even conv |  R2: odd conv   ← CALIBRATE
+    drop_conveyor_cmd:  forward # command sent to start the drop conveyor
 
-    # ── Proximity sensor side ────────────────────────────────
-    # Which field of ProxReadings to watch for this robot's end of the belt.
-    #   R1 watches the 'right' side (dice arrives from R2's end)
-    #   R2 watches the 'left'  side (dice arrives from R1's end)
-    prox_sensor_side: left      # ← R1: right    |  R2: left    ← CALIBRATE
+    # ── Proximity sensor ─────────────────────────────────────
+    # Which field of ProxReadings signals dice arrival on the pickup belt.
+    prox_sensor_side: left      # ← R1: right?   |  R2: left?       ← CALIBRATE
 
     # ── Task behaviour ───────────────────────────────────────
     max_retries: 6              # max rotation attempts before ERROR (6 = one full die)
@@ -39,7 +46,7 @@ robot_task_node:
     camera_poll_interval: 0.5       # seconds between camera-free coil checks
     camera_claim_delay: 0.1         # seconds after claiming before collision re-check
     gripper_settle_time: 2.0        # seconds to wait after each gripper command
-    sensor_poll_interval: 0.2       # seconds between Modbus sensor-coil polls
+    sensor_poll_interval: 0.2       # seconds between prox sensor polls
 
     # ── Modbus server ────────────────────────────────────────
     modbus_host: localhost
@@ -47,9 +54,9 @@ robot_task_node:
 
     # ── Dice pose ────────────────────────────────────────────
     # R1: initial pickup location (cycle 0 only).
-    # R2: stable rotation setdown surface — calibrate to a flat spot within
-    #     R2's reach that is NOT the conveyor (dice is placed here for rotation,
-    #     then re-picked before the next camera inspection).
+    # R2: stable rotation setdown surface — a flat spot within R2's reach,
+    #     NOT on the conveyor belt.  R2 places dice here for every rotation
+    #     attempt, then re-picks from the same spot.
     dice_x: 454.079             # ← CALIBRATE per robot
     dice_y: -1.565              # ← CALIBRATE per robot
     dice_z: -116.954            # ← CALIBRATE per robot
@@ -65,8 +72,7 @@ robot_task_node:
     camera_p: -87.916
     camera_r: 90.260
 
-    # ── Conveyor pickup pose (this robot's end of the belt) ──
-    # Where this robot reaches down to grab the dice off the conveyor.
+    # ── Conveyor pickup pose (this robot's end of its pickup belt) ───
     conveyor_pickup_x: 300.0    # ← CALIBRATE per robot
     conveyor_pickup_y: 500.0    # ← CALIBRATE per robot
     conveyor_pickup_z: -100.0   # ← CALIBRATE per robot
@@ -74,8 +80,7 @@ robot_task_node:
     conveyor_pickup_p: 0.0
     conveyor_pickup_r: 0.0
 
-    # ── Conveyor drop pose (toward the other robot's end) ────
-    # Where this robot sets the dice down before starting the belt.
+    # ── Conveyor drop pose (this robot's placement on its drop belt) ─
     conveyor_drop_x: 400.0      # ← CALIBRATE per robot
     conveyor_drop_y: 600.0      # ← CALIBRATE per robot
     conveyor_drop_z: -100.0     # ← CALIBRATE per robot
@@ -83,8 +88,8 @@ robot_task_node:
     conveyor_drop_p: 0.0
     conveyor_drop_r: 0.0
 
-    # ── Final home pose (R2 cycle 2 only — pip 6 resting spot) ─
-    # R1 never uses these; they are ignored for robot_index=1.
+    # ── Final home pose (R2 cycle 2 only — pip 6 resting spot) ──────
+    # R1 never uses these.
     final_home_x: 200.0         # ← CALIBRATE
     final_home_y: 400.0         # ← CALIBRATE
     final_home_z: -100.0        # ← CALIBRATE
@@ -93,12 +98,14 @@ robot_task_node:
     final_home_r: 0.0
 
     # ── Gripper (mm / N) ─────────────────────────────────────
+    # R1 uses OnRobot (width + force).
+    # R2 uses Schunk ('open' if width >= gripper_open_width, else 'close').
     gripper_open_width: 120.0
     gripper_close_width: 75.0   # ← CALIBRATE to dice size
     gripper_force: 30.0
 
     # ── Home joint pose (deg) ────────────────────────────────
-    # Robot returns here between every horizontal cartesian move for safety.
+    # Robot returns here between every cartesian move for safety.
     home_j1: 0.0
     home_j2: 0.0
     home_j3: 0.0

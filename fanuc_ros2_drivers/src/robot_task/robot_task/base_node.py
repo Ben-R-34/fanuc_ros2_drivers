@@ -1,20 +1,37 @@
 """
 RobotTaskBase — shared infrastructure for both robot task nodes.
 
-Contains all parameters, action clients, movement helpers, Modbus helpers,
-and state handlers that are common to Robot 1 and Robot 2.  Each subclass
-sets three class-level variables and implements execute_task().
+Two-conveyor design
+-------------------
+There are two physical conveyor belts:
+  Odd conveyor  — R1 drops here; R2 picks up from here.
+  Even conveyor — R2 drops here; R1 picks up from here.
 
-Shared dice-pickup states (OPEN_GRIPPER → ASCEND_FROM_DICE) are defined
-here so that both R1 (cycle 0 initial pick) and R2 (re-pick after rotation
-setdown) can reuse them without duplication.
+Each robot has two conveyor action clients:
+  _drop_conveyor_client    the belt this robot places dice on
+  _pickup_conveyor_client  the belt this robot receives dice from
 
-Rotation setdown location
--------------------------
-The base _setdown_pose property returns _current_pickup_pose, which is the
-last place the robot picked up the dice.  Robot2TaskNode overrides this to
-return dice_pose so rotation always happens at a fixed stable surface instead
-of on the conveyor belt.
+Conveyor handoff uses physical proximity sensors only — each robot polls its
+own prox sensor to know when the dice has arrived.  No Modbus coil signalling
+is needed between robots for conveyor events.
+
+Camera access is still coordinated via Modbus (shared camera, one at a time).
+
+Robot 1 full loop
+-----------------
+  [cycle 0]  HOME → pick dice → camera loop → drop on odd conveyor → start odd
+             → HOME → wait own sensor (even) → stop even → pick up → ...
+  [cycle 1]  ... camera loop → drop on odd → start odd → HOME → wait own sensor
+             → stop even → pick up → ...
+  [cycle 2]  ... camera loop → drop on odd → start odd → FINAL_HOME (done)
+
+Robot 2 full loop
+-----------------
+  [cycle 0]  HOME → wait own sensor (odd) → stop odd → pick up → camera loop
+             → drop on even → start even → HOME → wait own sensor (odd) → ...
+  [cycle 1]  ... camera loop → drop on even → start even → HOME → wait own
+             sensor (odd) → stop odd → pick up → ...
+  [cycle 2]  ... camera loop → place at dice_pose → FINAL_HOME (done)
 """
 
 import asyncio
@@ -47,7 +64,6 @@ class RobotTaskBase(Node):
 
     # Subclasses must assign these before calling super().__init__
     _PIP_SEQUENCE           = []
-    _CONVEYOR_DIR           = 'forward'
     _FIRST_STATE_AFTER_HOME = State.OPEN_GRIPPER
 
     def __init__(self, node_name: str):
@@ -83,8 +99,7 @@ class RobotTaskBase(Node):
     def _declare_parameters(self):
         self.declare_parameter('robot_name',             'bunsen')
         self.declare_parameter('robot_index',            1)
-        self.declare_parameter('conveyor_ns',            'bunsen')
-        self.declare_parameter('prox_sensor_side',       'left')
+        self.declare_parameter('prox_sensor_side',       'left')     # 'left' or 'right'
         self.declare_parameter('approach_height_offset', 100.0)
         self.declare_parameter('camera_settle_time',     1.0)
         self.declare_parameter('capture_timeout',        10.0)
@@ -96,7 +111,12 @@ class RobotTaskBase(Node):
         self.declare_parameter('modbus_host',            'localhost')
         self.declare_parameter('modbus_port',            502)
 
-        # Dice pose — R1: initial pickup location; R2: rotation setdown surface
+        # Conveyor namespaces — each robot has a dedicated drop and pickup belt
+        self.declare_parameter('drop_conveyor_ns',    'bunsen')  # namespace of this robot's drop belt
+        self.declare_parameter('pickup_conveyor_ns',  'beaker')  # namespace of this robot's pickup belt
+        self.declare_parameter('drop_conveyor_cmd',   'forward') # command to start the drop belt
+
+        # Dice pose — R1: initial pickup; R2: rotation setdown surface
         self.declare_parameter('dice_x',   454.079)
         self.declare_parameter('dice_y',    -1.565)
         self.declare_parameter('dice_z',  -116.954)
@@ -104,7 +124,7 @@ class RobotTaskBase(Node):
         self.declare_parameter('dice_p',     0.0)
         self.declare_parameter('dice_r',     0.0)
 
-        # Conveyor pickup pose (this robot's end of the belt)
+        # Conveyor pickup pose (where this robot picks dice off the belt)
         self.declare_parameter('conveyor_pickup_x',  300.0)
         self.declare_parameter('conveyor_pickup_y',  500.0)
         self.declare_parameter('conveyor_pickup_z', -100.0)
@@ -112,7 +132,7 @@ class RobotTaskBase(Node):
         self.declare_parameter('conveyor_pickup_p',    0.0)
         self.declare_parameter('conveyor_pickup_r',    0.0)
 
-        # Conveyor drop pose (toward the other robot's end)
+        # Conveyor drop pose (where this robot places dice on the belt)
         self.declare_parameter('conveyor_drop_x',  400.0)
         self.declare_parameter('conveyor_drop_y',  600.0)
         self.declare_parameter('conveyor_drop_z', -100.0)
@@ -207,8 +227,8 @@ class RobotTaskBase(Node):
     def _setdown_pose(self) -> dict:
         """
         Where the dice is placed for rotation.
-        Base: same spot it was picked up from.
-        Robot2TaskNode overrides this to return dice_pose (a fixed stable surface).
+        Default: same spot it was last picked up from.
+        Robot2TaskNode overrides this to always return dice_pose.
         """
         return self._current_pickup_pose
 
@@ -217,12 +237,14 @@ class RobotTaskBase(Node):
     # ------------------------------------------------------------------
 
     def _create_action_clients(self):
-        robot_ns    = self.get_parameter('robot_name').value
-        conveyor_ns = self.get_parameter('conveyor_ns').value
-        self._cart_client     = ActionClient(self, CartPose,       f'/{robot_ns}/cartesian_pose')
-        self._joint_client    = ActionClient(self, JointPose,      f'/{robot_ns}/joint_pose')
-        self._gripper_client  = ActionClient(self, OnRobotGripper, f'/{robot_ns}/onrobot_gripper')
-        self._conveyor_client = ActionClient(self, Conveyor,       f'/{conveyor_ns}/conveyor')
+        robot_ns     = self.get_parameter('robot_name').value
+        drop_ns      = self.get_parameter('drop_conveyor_ns').value
+        pickup_ns    = self.get_parameter('pickup_conveyor_ns').value
+        self._cart_client             = ActionClient(self, CartPose,       f'/{robot_ns}/cartesian_pose')
+        self._joint_client            = ActionClient(self, JointPose,      f'/{robot_ns}/joint_pose')
+        self._gripper_client          = ActionClient(self, OnRobotGripper, f'/{robot_ns}/onrobot_gripper')
+        self._drop_conveyor_client    = ActionClient(self, Conveyor,       f'/{drop_ns}/conveyor')
+        self._pickup_conveyor_client  = ActionClient(self, Conveyor,       f'/{pickup_ns}/conveyor')
 
     def _create_subscriptions(self):
         robot_ns = self.get_parameter('robot_name').value
@@ -258,7 +280,8 @@ class RobotTaskBase(Node):
         await loop.run_in_executor(None, self._cart_client.wait_for_server)
         await loop.run_in_executor(None, self._joint_client.wait_for_server)
         await loop.run_in_executor(None, self._gripper_client.wait_for_server)
-        await loop.run_in_executor(None, self._conveyor_client.wait_for_server)
+        await loop.run_in_executor(None, self._drop_conveyor_client.wait_for_server)
+        await loop.run_in_executor(None, self._pickup_conveyor_client.wait_for_server)
         self.get_logger().info("All action servers ready")
 
     # ------------------------------------------------------------------
@@ -335,18 +358,31 @@ class RobotTaskBase(Node):
         if error[0]:
             raise error[0]
 
-    async def _send_conveyor(self, command: str):
-        self.get_logger().info(f"  Conveyor  command={command}")
+    async def _send_drop_conveyor(self, command: str):
+        self.get_logger().info(f"  DropConveyor  command={command}")
         goal = Conveyor.Goal()
         goal.command = command
         goal_handle = await self._await_future(
-            self._conveyor_client.send_goal_async(goal)
+            self._drop_conveyor_client.send_goal_async(goal)
         )
         if not goal_handle.accepted:
-            raise RuntimeError(f"Conveyor goal '{command}' rejected")
+            raise RuntimeError(f"Drop conveyor goal '{command}' rejected")
         result = await self._await_future(goal_handle.get_result_async())
         if not result.result.success:
-            raise RuntimeError(f"Conveyor '{command}' failed")
+            raise RuntimeError(f"Drop conveyor '{command}' failed")
+
+    async def _send_pickup_conveyor(self, command: str):
+        self.get_logger().info(f"  PickupConveyor  command={command}")
+        goal = Conveyor.Goal()
+        goal.command = command
+        goal_handle = await self._await_future(
+            self._pickup_conveyor_client.send_goal_async(goal)
+        )
+        if not goal_handle.accepted:
+            raise RuntimeError(f"Pickup conveyor goal '{command}' rejected")
+        result = await self._await_future(goal_handle.get_result_async())
+        if not result.result.success:
+            raise RuntimeError(f"Pickup conveyor '{command}' failed")
 
     # ------------------------------------------------------------------
     # Feedback / arrival
@@ -436,22 +472,15 @@ class RobotTaskBase(Node):
             time.sleep(poll)
         return 0
 
-    def _mb_poll_own_sensor(self):
+    # ------------------------------------------------------------------
+    # Proximity sensor poll (blocking, no Modbus coil needed)
+    # ------------------------------------------------------------------
+
+    def _poll_own_sensor(self):
+        """Block until this robot's proximity sensor on the pickup conveyor fires."""
         poll = self.get_parameter('sensor_poll_interval').value
         while not self._shutdown_event.is_set():
             if self._own_sensor_active:
-                try:
-                    self._modbus.set_own_sensor_tripped(True)
-                except Exception as e:
-                    self.get_logger().warn(f"Modbus set_own_sensor: {e}")
-                return
-            time.sleep(poll)
-
-    def _mb_poll_other_sensor(self):
-        poll = self.get_parameter('sensor_poll_interval').value
-        while not self._shutdown_event.is_set():
-            if self._modbus.is_other_sensor_tripped():
-                self._modbus.clear_other_sensor()
                 return
             time.sleep(poll)
 
@@ -481,7 +510,7 @@ class RobotTaskBase(Node):
         await loop.run_in_executor(None, self._mb_set_ready, True)
         return self._FIRST_STATE_AFTER_HOME
 
-    # ── Dice pickup (shared: R1 cycle 0 + R2 post-rotation re-pick) ──────
+    # ── Dice pickup (shared: R1 cycle 0 + both robots after rotation) ────
 
     async def _handle_open_gripper(self):
         self.get_logger().info("[OPEN_GRIPPER]")
@@ -511,19 +540,19 @@ class RobotTaskBase(Node):
         await self._send_cart_pose(**self._approach(self.dice_pose))
         return State.SAFE_HOME_TO_CAMERA
 
-    # ── Conveyor arrival + pickup ─────────────────────────────────────
+    # ── Conveyor pickup: wait → stop → grab ──────────────────────────
 
     async def _handle_wait_own_sensor(self):
         self.get_logger().info(
             f"[WAIT_OWN_SENSOR] side={self.get_parameter('prox_sensor_side').value}"
         )
         loop = asyncio.get_running_loop()
-        await loop.run_in_executor(None, self._mb_poll_own_sensor)
+        await loop.run_in_executor(None, self._poll_own_sensor)
         return State.STOP_CONVEYOR
 
     async def _handle_stop_conveyor(self):
         self.get_logger().info("[STOP_CONVEYOR]")
-        await self._send_conveyor('stop')
+        await self._send_pickup_conveyor('stop')
         return State.OPEN_GRIPPER_CV
 
     async def _handle_open_gripper_cv(self):
@@ -638,7 +667,7 @@ class RobotTaskBase(Node):
         return State.SAFE_HOME_TO_SETDOWN
 
     def _next_state_after_pip_found(self) -> State:
-        """Overridden by Robot2TaskNode for the final cycle (pip 6 → final home)."""
+        """Overridden by Robot2TaskNode for the final cycle (pip 6 → dice_pose)."""
         return State.SAFE_HOME_TO_CV_DROP
 
     # ── Rotation retry ────────────────────────────────────────────────
@@ -673,7 +702,7 @@ class RobotTaskBase(Node):
     async def _handle_rotate_dice(self):
         """
         Placeholder for partner's rotation algorithm.
-        After this, robot re-opens gripper and re-picks from the setdown location.
+        After this the robot re-opens the gripper and re-picks from the setdown location.
         """
         self.get_logger().info(
             f"[ROTATE_DICE] current={self._last_pip_count}  "
@@ -685,7 +714,7 @@ class RobotTaskBase(Node):
         """Which open-gripper state to enter after rotation. Subclasses override."""
         return State.OPEN_GRIPPER_CV
 
-    # ── Conveyor drop ─────────────────────────────────────────────────
+    # ── Conveyor drop: place dice, start drop belt ────────────────────
 
     async def _handle_safe_home_to_cv_drop(self):
         self.get_logger().info("[SAFE_HOME_TO_CV_DROP]")
@@ -715,17 +744,12 @@ class RobotTaskBase(Node):
         return State.START_CONVEYOR
 
     async def _handle_start_conveyor(self):
-        self.get_logger().info(f"[START_CONVEYOR] direction={self._CONVEYOR_DIR}")
-        await self._send_conveyor(self._CONVEYOR_DIR)
-        return State.WAIT_OTHER_SENSOR
-
-    async def _handle_wait_other_sensor(self):
-        self.get_logger().info("[WAIT_OTHER_SENSOR] waiting for other robot's sensor coil")
-        loop = asyncio.get_running_loop()
-        await loop.run_in_executor(None, self._mb_poll_other_sensor)
+        cmd = self.get_parameter('drop_conveyor_cmd').value
+        self.get_logger().info(f"[START_CONVEYOR] command={cmd}")
+        await self._send_drop_conveyor(cmd)
         return State.ADVANCE_CYCLE
 
-    # ── Cycle management ──────────────────────────────────────────────
+    # ── Cycle bookkeeping ─────────────────────────────────────────────
 
     async def _handle_advance_cycle(self):
         self._cycle       += 1
@@ -733,6 +757,14 @@ class RobotTaskBase(Node):
         self.get_logger().info(f"[ADVANCE_CYCLE] cycle → {self._cycle}")
         if self._cycle >= len(self._PIP_SEQUENCE):
             return State.FINAL_HOME
+        return State.SAFE_HOME_TO_WAIT
+
+    async def _handle_safe_home_to_wait(self):
+        """Return to home joint pose, then wait for the pickup conveyor sensor."""
+        self.get_logger().info("[SAFE_HOME_TO_WAIT]")
+        loop = asyncio.get_running_loop()
+        await loop.run_in_executor(None, self._mb_set_state, ROBOT_STATE_IDLE)
+        await self._send_joint_pose(self.home_joints)
         return State.WAIT_OWN_SENSOR
 
     # ── Terminal states ───────────────────────────────────────────────
@@ -793,8 +825,8 @@ class RobotTaskBase(Node):
             State.RELEASE_CV_DROP:       self._handle_release_cv_drop,
             State.ASCEND_CV_DROP:        self._handle_ascend_cv_drop,
             State.START_CONVEYOR:        self._handle_start_conveyor,
-            State.WAIT_OTHER_SENSOR:     self._handle_wait_other_sensor,
             State.ADVANCE_CYCLE:         self._handle_advance_cycle,
+            State.SAFE_HOME_TO_WAIT:     self._handle_safe_home_to_wait,
             State.FINAL_HOME:            self._handle_final_home,
             State.ERROR:                 self._handle_error,
         }
