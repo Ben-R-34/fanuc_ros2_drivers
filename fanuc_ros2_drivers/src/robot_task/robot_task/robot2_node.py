@@ -15,9 +15,20 @@ that same dice_pose before heading to the camera again.
 
 Calibrate dice_x/y/z in task_config.yaml (R2 section) to a stable flat surface
 within R2's reach that is separate from the conveyor.
+
+Gripper
+-------
+R2 uses the Schunk gripper (command: 'open' / 'close') rather than the OnRobot
+gripper (width / force).  _create_action_clients replaces _gripper_client with
+a SchunkGripper ActionClient, and _send_gripper maps width → open/close command.
 """
 
 import asyncio
+import time
+
+from rclpy.action import ActionClient
+
+from fanuc_interfaces.action import SchunkGripper
 
 from robot_task.base_node import RobotTaskBase
 from robot_task.states import State
@@ -32,6 +43,34 @@ class Robot2TaskNode(RobotTaskBase):
 
     def __init__(self):
         super().__init__('robot2_task_node')
+
+    # ── Schunk gripper ────────────────────────────────────────────────
+
+    def _create_action_clients(self):
+        super()._create_action_clients()
+        robot_ns = self.get_parameter('robot_name').value
+        # Replace the OnRobot gripper client with the Schunk gripper client.
+        self._gripper_client = ActionClient(
+            self, SchunkGripper, f'/{robot_ns}/schunk_gripper'
+        )
+
+    async def _send_gripper(self, width, force):
+        command = 'open' if width >= self.gripper_open_width else 'close'
+        self.get_logger().info(f"  SchunkGripper  command={command}")
+        goal = SchunkGripper.Goal()
+        goal.command = command
+        goal_handle = await self._await_future(
+            self._gripper_client.send_goal_async(goal)
+        )
+        if not goal_handle.accepted:
+            raise RuntimeError(f"SchunkGripper goal '{command}' rejected")
+        result = await self._await_future(goal_handle.get_result_async())
+        if not result.result.success:
+            raise RuntimeError(f"SchunkGripper '{command}' failed")
+        loop = asyncio.get_running_loop()
+        await loop.run_in_executor(None, time.sleep, self.gripper_settle_time)
+
+    # ── Rotation setdown / re-pick routing ───────────────────────────
 
     @property
     def _setdown_pose(self) -> dict:
