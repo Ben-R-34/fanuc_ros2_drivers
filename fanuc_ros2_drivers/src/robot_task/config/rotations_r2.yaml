@@ -1,0 +1,118 @@
+# ============================================================
+# Robot 2 (beaker) — Rotation Step Sequences
+# ============================================================
+# !! ALL POSITIONS ARE PLACEHOLDERS — CALIBRATE BEFORE USE !!
+#
+# Jog the robot to each position on the teach pendant, read the
+# Cartesian readout (POSN > USER), and replace the placeholder
+# values below.
+#
+# Gripper note: Robot 2 uses the Schunk gripper.
+#   place steps → 'open'  (width >= gripper_open_width)
+#   pick  steps → 'close' (width <  gripper_open_width)
+# The node handles this automatically — no changes needed here.
+#
+# Step types:
+#   move  — move to Cartesian waypoint while holding the die
+#   place — approach above, lower, OPEN gripper, lift clear
+#   pick  — approach above, lower, CLOSE gripper, lift up
+#
+# All coordinates: [X, Y, Z, W, P, R]  (mm / degrees, robot user-frame)
+# ============================================================
+
+travel_z: 60.0   # mm clearance above any place/pick Z — CALIBRATE if needed
+
+sequences:
+
+  # ── Direct rotations ────────────────────────────────────────────────────────
+  # Replace all coordinate values with Robot 2's calibrated positions.
+
+  roll_forward:
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]   # ← CALIBRATE: approach roll area
+    - [place, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]   # ← CALIBRATE: set die at roll area
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]   # ← CALIBRATE: lift above roll area
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]   # ← CALIBRATE: above rolled-die location
+    - [pick,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]   # ← CALIBRATE: pick with neutral wrist
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]   # ← CALIBRATE: lift above pick location
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]   # ← CALIBRATE: return to roll area
+    - [place, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]   # ← CALIBRATE: set die at rest position
+
+  spin_ccw:
+    - [pick,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]   # ← CALIBRATE: pick from spin area
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]   # ← CALIBRATE: rotate wrist CCW
+    - [place, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]   # ← CALIBRATE: place at CCW-spun WPR
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]   # ← CALIBRATE: return wrist to neutral
+    - [pick,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]   # ← CALIBRATE: pick with neutral wrist
+    - [place, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]   # ← CALIBRATE: set die at spin area
+
+  spin_cw:
+    - [pick,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]   # ← CALIBRATE: pick from spin area
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]   # ← CALIBRATE: rotate wrist CW
+    - [place, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]   # ← CALIBRATE: place at CW-spun WPR
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]   # ← CALIBRATE: lift arm clear
+    - [pick,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]   # ← CALIBRATE: pick with neutral wrist
+    - [place, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]   # ← CALIBRATE: set die at spin area
+
+  # ── Compound rotations (update after calibrating the primitives above) ───────
+
+  roll_right:
+    # spin_ccw (6 steps) — copy from spin_ccw above after calibrating
+    - [pick,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [place, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [pick,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [place, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    # roll_forward (8 steps) — copy from roll_forward above after calibrating
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [place, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [pick,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [place, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+
+  roll_left:
+    # spin_cw (6 steps)
+    - [pick,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [place, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [pick,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [place, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    # roll_forward (8 steps)
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [place, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [pick,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [place, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+
+  roll_backward:
+    # spin_ccw + spin_ccw + roll_forward (20 steps total)
+    # spin_ccw #1
+    - [pick,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [place, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [pick,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [place, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    # spin_ccw #2
+    - [pick,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [place, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [pick,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [place, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    # roll_forward
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [place, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [pick,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [move,  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+    - [place, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]

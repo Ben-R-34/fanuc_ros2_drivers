@@ -40,12 +40,14 @@ import sys as _sys
 import threading
 import time
 
+import yaml
 import rclpy
 from rclpy.node import Node
 from rclpy.action import ActionClient
 from rclpy.executors import MultiThreadedExecutor
+from ament_index_python.packages import get_package_share_directory
 
-from fanuc_interfaces.action import CartPose, JointPose, OnRobotGripper, Conveyor, SJointPose
+from fanuc_interfaces.action import CartPose, JointPose, OnRobotGripper, Conveyor
 from fanuc_interfaces.msg import ProxReadings
 
 # Add fanuc_ros2_drivers root so dice_vision is importable
@@ -100,6 +102,10 @@ class RobotTaskBase(Node):
         self._rotation_queue: list = []   # BFS-planned rotation names, consumed by ROTATE_DICE
         self._current_rotation     = ''   # rotation name currently being executed
         self._post_dice_pick_state = State.SAFE_HOME_TO_CAMERA  # where ASCEND_FROM_DICE goes
+
+        self._travel_z        = 60.0
+        self._rotation_steps  = {}
+        self._load_rotation_config()
 
         self._modbus = RobotModbusClient(
             host=self.get_parameter('modbus_host').value,
@@ -250,7 +256,6 @@ class RobotTaskBase(Node):
         pickup_ns    = self.get_parameter('pickup_conveyor_ns').value
         self._cart_client             = ActionClient(self, CartPose,       f'/{robot_ns}/cartesian_pose')
         self._joint_client            = ActionClient(self, JointPose,      f'/{robot_ns}/joint_pose')
-        self._sjoint_client           = ActionClient(self, SJointPose,     f'/{robot_ns}/single_joint_pose')
         self._gripper_client          = ActionClient(self, OnRobotGripper, f'/{robot_ns}/onrobot_gripper')
         self._drop_conveyor_client    = ActionClient(self, Conveyor,       f'/{drop_ns}/conveyor')
         self._pickup_conveyor_client  = ActionClient(self, Conveyor,       f'/{pickup_ns}/conveyor')
@@ -288,7 +293,6 @@ class RobotTaskBase(Node):
         loop = asyncio.get_running_loop()
         await loop.run_in_executor(None, self._cart_client.wait_for_server)
         await loop.run_in_executor(None, self._joint_client.wait_for_server)
-        await loop.run_in_executor(None, self._sjoint_client.wait_for_server)
         await loop.run_in_executor(None, self._gripper_client.wait_for_server)
         await loop.run_in_executor(None, self._drop_conveyor_client.wait_for_server)
         await loop.run_in_executor(None, self._pickup_conveyor_client.wait_for_server)
@@ -330,20 +334,6 @@ class RobotTaskBase(Node):
         result = await self._await_future(goal_handle.get_result_async())
         if not result.result.success:
             raise RuntimeError("JointPose failed")
-
-    async def _send_sjoint_pose(self, joint: int, angle: float):
-        self.get_logger().info(f"  SJointPose  joint={joint}  angle={angle:.1f}°")
-        goal = SJointPose.Goal()
-        goal.joint = int(joint)
-        goal.angle = float(angle)
-        goal_handle = await self._await_future(
-            self._sjoint_client.send_goal_async(goal)
-        )
-        if not goal_handle.accepted:
-            raise RuntimeError("SJointPose goal rejected")
-        result = await self._await_future(goal_handle.get_result_async())
-        if not result.result.success:
-            raise RuntimeError("SJointPose failed")
 
     async def _send_gripper(self, width, force):
         self.get_logger().info(f"  Gripper  width={int(width)}mm  force={int(force)}N")
@@ -780,15 +770,62 @@ class RobotTaskBase(Node):
         """Which open-gripper state to enter after rotation. Subclasses override."""
         return State.OPEN_GRIPPER_CV
 
-    async def _execute_named_rotation(self, rotation_name: str):
-        """
-        Translate a rotation name into sequential Cartesian/gripper action calls.
-        Subclasses MUST override this with robot-specific step sequences.
-        """
-        self.get_logger().error(
-            f"[EXECUTE_ROTATION] '{rotation_name}' — "
-            "no rotation schema installed; override _execute_named_rotation"
+    def _load_rotation_config(self):
+        """Load rotations_r{robot_index}.yaml from the installed package share directory."""
+        robot_index = self.get_parameter('robot_index').value
+        config_file = _os.path.join(
+            get_package_share_directory('robot_task'),
+            'config',
+            f'rotations_r{robot_index}.yaml',
         )
+        try:
+            with open(config_file) as f:
+                data = yaml.safe_load(f)
+            self._travel_z       = float(data.get('travel_z', 60.0))
+            self._rotation_steps = data.get('sequences', {})
+            self.get_logger().info(
+                f"Loaded rotation config: rotations_r{robot_index}.yaml "
+                f"({len(self._rotation_steps)} sequences, travel_z={self._travel_z}mm)"
+            )
+        except Exception as exc:
+            self.get_logger().error(
+                f"Failed to load rotation config {config_file}: {exc}"
+            )
+            self._travel_z       = 60.0
+            self._rotation_steps = {}
+
+    async def _execute_named_rotation(self, rotation_name: str):
+        """Execute a named rotation sequence loaded from rotations_r{N}.yaml."""
+        steps = self._rotation_steps.get(rotation_name)
+        if steps is None:
+            self.get_logger().error(f"[EXECUTE_ROTATION] unknown rotation '{rotation_name}'")
+            return
+
+        self.get_logger().info(f"[EXECUTE_ROTATION] '{rotation_name}' ({len(steps)} steps)")
+
+        for step in steps:
+            kind = step[0]
+
+            if kind == 'move':
+                x, y, z, w, p, r = step[1]
+                await self._send_cart_pose(x, y, z, w, p, r)
+
+            elif kind == 'place':
+                x, y, z, w, p, r = step[1]
+                await self._send_cart_pose(x, y, z + self._travel_z, w, p, r)
+                await self._send_cart_pose(x, y, z, w, p, r)
+                await self._send_gripper(self.gripper_open_width, force=30)
+                await self._send_cart_pose(x, y, z + self._travel_z, w, p, r)
+
+            elif kind == 'pick':
+                x, y, z, w, p, r = step[1]
+                await self._send_cart_pose(x, y, z + self._travel_z, w, p, r)
+                await self._send_cart_pose(x, y, z, w, p, r)
+                await self._send_gripper(self.gripper_close_width, self.gripper_force)
+                await self._send_cart_pose(x, y, z + self._travel_z, w, p, r)
+
+            else:
+                self.get_logger().warn(f"[EXECUTE_ROTATION] unknown step kind '{kind}' — skipped")
 
     async def _handle_compute_orientation(self):
         """
