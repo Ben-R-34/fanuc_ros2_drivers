@@ -81,6 +81,14 @@ class RobotTaskBase(Node):
         self._latest_prox         = ProxReadings()
         self._current_pickup_pose = {}
 
+        # ── Camera-pass state (reset each cycle) ──────────────────────────
+        # _camera_pass: 0=first read (face_1), 1=second read (face_2), 2=final confirm
+        self._camera_pass          = 0
+        self._face1                = 0    # pip count from first camera read
+        self._rotation_queue: list = []   # BFS-planned rotation names, consumed by ROTATE_DICE
+        self._current_rotation     = ''   # rotation name currently being executed
+        self._post_dice_pick_state = State.SAFE_HOME_TO_CAMERA  # where ASCEND_FROM_DICE goes
+
         self._modbus = RobotModbusClient(
             host=self.get_parameter('modbus_host').value,
             port=self.get_parameter('modbus_port').value,
@@ -484,8 +492,13 @@ class RobotTaskBase(Node):
     # ------------------------------------------------------------------
 
     async def _handle_idle(self):
-        self._cycle       = 0
-        self._retry_count = 0
+        self._cycle                = 0
+        self._retry_count          = 0
+        self._camera_pass          = 0
+        self._face1                = 0
+        self._rotation_queue       = []
+        self._current_rotation     = ''
+        self._post_dice_pick_state = State.SAFE_HOME_TO_CAMERA
         loop = asyncio.get_running_loop()
         await loop.run_in_executor(None, self._mb_set_state, ROBOT_STATE_IDLE)
         return State.MOVE_HOME
@@ -527,7 +540,7 @@ class RobotTaskBase(Node):
     async def _handle_ascend_from_dice(self):
         self.get_logger().info("[ASCEND_FROM_DICE]")
         await self._send_cart_pose(**self._approach(self.dice_pose))
-        return State.SAFE_HOME_TO_CAMERA
+        return self._post_dice_pick_state
 
     # ── Conveyor pickup: wait → stop → grab ──────────────────────────
 
@@ -637,23 +650,51 @@ class RobotTaskBase(Node):
         return State.CHECK_PIP_RESULT
 
     async def _handle_check_pip_result(self):
-        if self._last_pip_count == self._target_pip:
-            self.get_logger().info(
-                f"[CHECK_PIP_RESULT] correct pip {self._last_pip_count} found"
-            )
-            loop = asyncio.get_running_loop()
-            await loop.run_in_executor(None, self._mb_set_pip_done, self._last_pip_count)
-            return self._next_state_after_pip_found()
+        pip    = self._last_pip_count
+        target = self._target_pip
 
-        self._retry_count += 1
-        self.get_logger().info(
-            f"[CHECK_PIP_RESULT] pip={self._last_pip_count} != {self._target_pip} "
-            f"— retry {self._retry_count}/{self.get_parameter('max_retries').value}"
-        )
-        if self._retry_count >= self.get_parameter('max_retries').value:
-            self.get_logger().error("[CHECK_PIP_RESULT] max_retries reached")
+        if pip == 0:
+            self.get_logger().error(
+                f"[CHECK_PIP_RESULT] camera returned 0 (pass {self._camera_pass}) — aborting"
+            )
             return State.ERROR
-        return State.SAFE_HOME_TO_SETDOWN
+
+        if self._camera_pass == 0:
+            # ── First read: face_1 ────────────────────────────────────────
+            if pip == target:
+                self.get_logger().info(
+                    f"[CHECK_PIP_RESULT] face_1={pip} == target — early confirm"
+                )
+                return State.MARK_PIP_DONE
+            self._face1 = pip
+            self._camera_pass = 1
+            self._rotation_queue = ['roll_forward']   # mandatory discovery rotation
+            self._current_rotation = self._rotation_queue.pop(0)
+            self.get_logger().info(
+                f"[CHECK_PIP_RESULT] face_1={pip} — queued discovery rotation"
+            )
+            return State.SAFE_HOME_TO_SETDOWN
+
+        elif self._camera_pass == 1:
+            # ── Second read: face_2 ───────────────────────────────────────
+            if pip == target:
+                self.get_logger().info(
+                    f"[CHECK_PIP_RESULT] face_2={pip} == target — early confirm"
+                )
+                return State.MARK_PIP_DONE
+            self.get_logger().info(
+                f"[CHECK_PIP_RESULT] face_1={self._face1}  face_2={pip} "
+                f"— computing orientation"
+            )
+            self._last_pip_count = pip   # keep face_2 available for COMPUTE_ORIENTATION
+            return State.COMPUTE_ORIENTATION
+
+        else:
+            # ── Final confirm after BFS rotations ─────────────────────────
+            self.get_logger().info(
+                f"[CHECK_PIP_RESULT] final confirm pip={pip}"
+            )
+            return State.MARK_PIP_DONE
 
     def _next_state_after_pip_found(self) -> State:
         """Overridden by Robot2TaskNode for the final cycle (pip 6 → dice_pose)."""
@@ -690,18 +731,69 @@ class RobotTaskBase(Node):
 
     async def _handle_rotate_dice(self):
         """
-        Placeholder for partner's rotation algorithm.
-        After this the robot re-opens the gripper and re-picks from the setdown location.
+        Execute _current_rotation (place → reposition → pick).
+        TODO: call the real rotation primitive once rotations.py is integrated.
         """
         self.get_logger().info(
-            f"[ROTATE_DICE] current={self._last_pip_count}  "
-            f"target={self._target_pip}  (algorithm placeholder)"
+            f"[ROTATE_DICE] executing '{self._current_rotation}'  "
+            f"queue remaining: {len(self._rotation_queue)}"
         )
+        # TODO: await self._execute_named_rotation(self._current_rotation)
+
+        if self._rotation_queue:
+            # More BFS rotations — re-pick then come straight back to setdown
+            self._current_rotation     = self._rotation_queue.pop(0)
+            self._post_dice_pick_state = State.SAFE_HOME_TO_SETDOWN
+        else:
+            # Queue exhausted — re-pick then go to final camera confirm
+            self._current_rotation     = ''
+            self._post_dice_pick_state = State.SAFE_HOME_TO_CAMERA
+
         return self._post_rotate_pick_state()
 
     def _post_rotate_pick_state(self) -> State:
         """Which open-gripper state to enter after rotation. Subclasses override."""
         return State.OPEN_GRIPPER_CV
+
+    async def _handle_compute_orientation(self):
+        """
+        Reconstruct full die orientation from face_1 + face_2 and plan the
+        minimum BFS rotation sequence to bring the target pip to the top.
+
+        TODO: replace placeholder once dice_vision and dice_finder are importable:
+            from dice_vision.dice_model import from_visible_faces
+            from dice_finder import rotate_to_pip
+
+            initial = from_visible_faces(top=self._face1, front=self._last_pip_count)
+            state   = initial.apply('roll_forward')
+            self._rotation_queue = rotate_to_pip(self._target_pip, state)
+        """
+        self.get_logger().info(
+            f"[COMPUTE_ORIENTATION] face_1={self._face1}  face_2={self._last_pip_count}  "
+            f"target={self._target_pip}  (placeholder — queue not yet populated)"
+        )
+        self._camera_pass = 2
+
+        # ── Placeholder: queue a single generic rotation ──────────────────
+        # Replace with the real BFS list when integrated.
+        self._rotation_queue   = ['roll_forward']
+        self._current_rotation = self._rotation_queue.pop(0)
+        # ─────────────────────────────────────────────────────────────────
+
+        return State.SAFE_HOME_TO_SETDOWN
+
+    # ── Pip confirmed: write coil, then proceed ───────────────────────
+
+    async def _handle_mark_pip_done(self):
+        """
+        Single convergence point for all three confirmation paths.
+        Writes the pip_done Modbus coil then transitions to conveyor or final placement.
+        """
+        pip = self._target_pip
+        self.get_logger().info(f"[MARK_PIP_DONE] pip {pip} confirmed — setting coil")
+        loop = asyncio.get_running_loop()
+        await loop.run_in_executor(None, self._mb_set_pip_done, pip)
+        return self._next_state_after_pip_found()
 
     # ── Conveyor drop: place dice, start drop belt ────────────────────
 
@@ -741,8 +833,13 @@ class RobotTaskBase(Node):
     # ── Cycle bookkeeping ─────────────────────────────────────────────
 
     async def _handle_advance_cycle(self):
-        self._cycle       += 1
-        self._retry_count  = 0
+        self._cycle               += 1
+        self._retry_count          = 0
+        self._camera_pass          = 0
+        self._face1                = 0
+        self._rotation_queue       = []
+        self._current_rotation     = ''
+        self._post_dice_pick_state = State.SAFE_HOME_TO_CAMERA
         self.get_logger().info(f"[ADVANCE_CYCLE] cycle → {self._cycle}")
         if self._cycle >= len(self._PIP_SEQUENCE):
             return State.FINAL_HOME
@@ -802,12 +899,14 @@ class RobotTaskBase(Node):
             State.ASCEND_FROM_CAMERA:    self._handle_ascend_from_camera,
             State.RELEASE_CAMERA:        self._handle_release_camera,
             State.CHECK_PIP_RESULT:      self._handle_check_pip_result,
+            State.COMPUTE_ORIENTATION:   self._handle_compute_orientation,
             State.SAFE_HOME_TO_SETDOWN:  self._handle_safe_home_to_setdown,
             State.APPROACH_SETDOWN:      self._handle_approach_setdown,
             State.DESCEND_SETDOWN:       self._handle_descend_setdown,
             State.RELEASE_SETDOWN:       self._handle_release_setdown,
             State.ASCEND_SETDOWN:        self._handle_ascend_setdown,
             State.ROTATE_DICE:           self._handle_rotate_dice,
+            State.MARK_PIP_DONE:         self._handle_mark_pip_done,
             State.SAFE_HOME_TO_CV_DROP:  self._handle_safe_home_to_cv_drop,
             State.APPROACH_CV_DROP:      self._handle_approach_cv_drop,
             State.DESCEND_CV_DROP:       self._handle_descend_cv_drop,

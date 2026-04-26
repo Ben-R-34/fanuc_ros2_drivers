@@ -30,15 +30,20 @@ class State(Enum):
     INSPECT_AT_CAMERA    = auto()
     ASCEND_FROM_CAMERA   = auto()
     RELEASE_CAMERA       = auto()
-    CHECK_PIP_RESULT     = auto()
+    CHECK_PIP_RESULT     = auto()   # branches on _camera_pass (0=face1, 1=face2, 2=final)
+    COMPUTE_ORIENTATION  = auto()   # reconstruct die orientation + BFS plan (pass 1 no-match only)
 
-    # ── Rotation retry (shared) ───────────────────────────────────────────
+    # ── Rotation (shared) ─────────────────────────────────────────────────
+    # Used for both the mandatory discovery rotation and each BFS rotation.
     SAFE_HOME_TO_SETDOWN = auto()
     APPROACH_SETDOWN     = auto()
     DESCEND_SETDOWN      = auto()
     RELEASE_SETDOWN      = auto()
     ASCEND_SETDOWN       = auto()
-    ROTATE_DICE          = auto()
+    ROTATE_DICE          = auto()   # pops _current_rotation from _rotation_queue
+
+    # ── Pip confirmed: write coil then proceed to conveyor/final ──────────
+    MARK_PIP_DONE        = auto()   # single convergence point for all 3 confirmation paths
 
     # ── Conveyor drop: place dice on drop conveyor and start belt ─────────
     SAFE_HOME_TO_CV_DROP = auto()
