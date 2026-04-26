@@ -21,20 +21,45 @@ from robot_task.robot2_node import Robot2TaskNode
 
 
 def _peek_robot_index() -> int:
-    """Read robot_index from the ROS2 --params-file before node creation."""
+    """
+    Resolve robot_index before node creation.  Checked in priority order:
+
+    1. Inline ROS2 param: --ros-args -p robot_index:=N  (from launch cli_overrides)
+    2. YAML params file:  --params-file <file>           (from launch config_file)
+    3. Default: 1
+    """
+    # Priority 1: inline ROS2 arg (robot_index:=N appears in sys.argv)
+    for arg in sys.argv:
+        if arg.startswith('robot_index:='):
+            try:
+                return int(arg.split(':=', 1)[1])
+            except ValueError:
+                pass
+
+    # Priority 2: YAML params file — search the node-specific section first,
+    # then any section that contains robot_index.
     for i, arg in enumerate(sys.argv):
         if arg == '--params-file' and i + 1 < len(sys.argv):
             try:
                 import yaml
                 with open(sys.argv[i + 1]) as f:
-                    params = yaml.safe_load(f)
+                    params = yaml.safe_load(f) or {}
+                # Check node-name-keyed sections (robot1_task_node / robot2_task_node)
+                for name in ('robot1_task_node', 'robot2_task_node', 'robot_task_node'):
+                    section = params.get(name, {})
+                    if isinstance(section, dict):
+                        idx = section.get('ros__parameters', {}).get('robot_index')
+                        if idx is not None:
+                            return int(idx)
+                # Fallback: any section with robot_index
                 for node_params in params.values():
                     if isinstance(node_params, dict):
-                        ros_params = node_params.get('ros__parameters', {})
-                        if 'robot_index' in ros_params:
-                            return int(ros_params['robot_index'])
+                        idx = node_params.get('ros__parameters', {}).get('robot_index')
+                        if idx is not None:
+                            return int(idx)
             except Exception:
                 pass
+
     return 1
 
 

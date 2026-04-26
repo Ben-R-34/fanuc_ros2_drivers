@@ -35,6 +35,8 @@ Robot 2 full loop
 """
 
 import asyncio
+import os as _os
+import sys as _sys
 import threading
 import time
 
@@ -43,8 +45,18 @@ from rclpy.node import Node
 from rclpy.action import ActionClient
 from rclpy.executors import MultiThreadedExecutor
 
-from fanuc_interfaces.action import CartPose, JointPose, OnRobotGripper, Conveyor
+from fanuc_interfaces.action import CartPose, JointPose, OnRobotGripper, Conveyor, SJointPose
 from fanuc_interfaces.msg import ProxReadings
+
+# Add fanuc_ros2_drivers root so dice_vision is importable
+_DRIVERS_ROOT = _os.path.abspath(
+    _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..', '..', '..', '..')
+)
+if _DRIVERS_ROOT not in _sys.path:
+    _sys.path.insert(0, _DRIVERS_ROOT)
+
+from dice_vision.dice_model import from_visible_faces
+from dice_vision.rotation_planner import plan_to_value
 from robot_task.modbus_client import RobotModbusClient
 from robot_task.states import State
 from modbus_server.register_map import (
@@ -238,6 +250,7 @@ class RobotTaskBase(Node):
         pickup_ns    = self.get_parameter('pickup_conveyor_ns').value
         self._cart_client             = ActionClient(self, CartPose,       f'/{robot_ns}/cartesian_pose')
         self._joint_client            = ActionClient(self, JointPose,      f'/{robot_ns}/joint_pose')
+        self._sjoint_client           = ActionClient(self, SJointPose,     f'/{robot_ns}/single_joint_pose')
         self._gripper_client          = ActionClient(self, OnRobotGripper, f'/{robot_ns}/onrobot_gripper')
         self._drop_conveyor_client    = ActionClient(self, Conveyor,       f'/{drop_ns}/conveyor')
         self._pickup_conveyor_client  = ActionClient(self, Conveyor,       f'/{pickup_ns}/conveyor')
@@ -275,6 +288,7 @@ class RobotTaskBase(Node):
         loop = asyncio.get_running_loop()
         await loop.run_in_executor(None, self._cart_client.wait_for_server)
         await loop.run_in_executor(None, self._joint_client.wait_for_server)
+        await loop.run_in_executor(None, self._sjoint_client.wait_for_server)
         await loop.run_in_executor(None, self._gripper_client.wait_for_server)
         await loop.run_in_executor(None, self._drop_conveyor_client.wait_for_server)
         await loop.run_in_executor(None, self._pickup_conveyor_client.wait_for_server)
@@ -316,6 +330,20 @@ class RobotTaskBase(Node):
         result = await self._await_future(goal_handle.get_result_async())
         if not result.result.success:
             raise RuntimeError("JointPose failed")
+
+    async def _send_sjoint_pose(self, joint: int, angle: float):
+        self.get_logger().info(f"  SJointPose  joint={joint}  angle={angle:.1f}°")
+        goal = SJointPose.Goal()
+        goal.joint = int(joint)
+        goal.angle = float(angle)
+        goal_handle = await self._await_future(
+            self._sjoint_client.send_goal_async(goal)
+        )
+        if not goal_handle.accepted:
+            raise RuntimeError("SJointPose goal rejected")
+        result = await self._await_future(goal_handle.get_result_async())
+        if not result.result.success:
+            raise RuntimeError("SJointPose failed")
 
     async def _send_gripper(self, width, force):
         self.get_logger().info(f"  Gripper  width={int(width)}mm  force={int(force)}N")
@@ -730,15 +758,12 @@ class RobotTaskBase(Node):
         return State.ROTATE_DICE
 
     async def _handle_rotate_dice(self):
-        """
-        Execute _current_rotation (place → reposition → pick).
-        TODO: call the real rotation primitive once rotations.py is integrated.
-        """
+        """Execute _current_rotation (pick → reposition → place at rest area)."""
         self.get_logger().info(
             f"[ROTATE_DICE] executing '{self._current_rotation}'  "
             f"queue remaining: {len(self._rotation_queue)}"
         )
-        # TODO: await self._execute_named_rotation(self._current_rotation)
+        await self._execute_named_rotation(self._current_rotation)
 
         if self._rotation_queue:
             # More BFS rotations — re-pick then come straight back to setdown
@@ -755,31 +780,60 @@ class RobotTaskBase(Node):
         """Which open-gripper state to enter after rotation. Subclasses override."""
         return State.OPEN_GRIPPER_CV
 
+    async def _execute_named_rotation(self, rotation_name: str):
+        """
+        Translate a rotation name into sequential Cartesian/gripper action calls.
+        Subclasses MUST override this with robot-specific step sequences.
+        """
+        self.get_logger().error(
+            f"[EXECUTE_ROTATION] '{rotation_name}' — "
+            "no rotation schema installed; override _execute_named_rotation"
+        )
+
     async def _handle_compute_orientation(self):
         """
-        Reconstruct full die orientation from face_1 + face_2 and plan the
-        minimum BFS rotation sequence to bring the target pip to the top.
+        Reconstruct full die orientation from face_1 + face_2 and BFS-plan the
+        minimum rotation sequence to bring target pip to the top.
 
-        TODO: replace placeholder once dice_vision and dice_finder are importable:
-            from dice_vision.dice_model import from_visible_faces
-            from dice_finder import rotate_to_pip
-
-            initial = from_visible_faces(top=self._face1, front=self._last_pip_count)
-            state   = initial.apply('roll_forward')
-            self._rotation_queue = rotate_to_pip(self._target_pip, state)
+        face_1 = initial top (camera_pass 0 read, before discovery roll).
+        face_2 = top after mandatory roll_forward = initial front face.
+        Together they uniquely determine the full die state.
         """
+        face1  = self._face1
+        face2  = self._last_pip_count
+        target = self._target_pip
         self.get_logger().info(
-            f"[COMPUTE_ORIENTATION] face_1={self._face1}  face_2={self._last_pip_count}  "
-            f"target={self._target_pip}  (placeholder — queue not yet populated)"
+            f"[COMPUTE_ORIENTATION] face_1={face1}  face_2={face2}  target={target}"
         )
-        self._camera_pass = 2
 
-        # ── Placeholder: queue a single generic rotation ──────────────────
-        # Replace with the real BFS list when integrated.
-        self._rotation_queue   = ['roll_forward']
+        # Reconstruct die state before the discovery roll
+        initial = from_visible_faces(top=face1, front=face2)
+        if initial is None:
+            self.get_logger().error(
+                f"[COMPUTE_ORIENTATION] top={face1} + front={face2} is ambiguous or invalid"
+            )
+            return State.ERROR
+
+        # Apply the roll_forward already executed → current physical state
+        current = initial.apply('roll_forward')
+
+        # BFS: shortest rotation sequence to put target pip on top
+        rotation_list = plan_to_value(current, target)
+        if rotation_list is None:
+            self.get_logger().error(
+                f"[COMPUTE_ORIENTATION] pip {target} unreachable from current state {current}"
+            )
+            return State.ERROR
+
+        self.get_logger().info(f"[COMPUTE_ORIENTATION] planned: {rotation_list}")
+        self._camera_pass    = 2
+        self._rotation_queue = rotation_list
+
+        if not self._rotation_queue:
+            # BFS returned empty — target already on top (shouldn't happen here, but safe)
+            return State.MARK_PIP_DONE
+
         self._current_rotation = self._rotation_queue.pop(0)
-        # ─────────────────────────────────────────────────────────────────
-
         return State.SAFE_HOME_TO_SETDOWN
 
     # ── Pip confirmed: write coil, then proceed ───────────────────────

@@ -68,8 +68,9 @@ _load_dotenv(_dotenv_path)
 # Resolve robot_name, robot_ip, and any extra CLI parameter overrides
 # ---------------------------------------------------------------------------
 
-robot_name = os.environ.get('ROBOT_NAME', 'bunsen')
-robot_ip   = os.environ.get('ROBOT_IP', '')
+robot_name  = os.environ.get('ROBOT_NAME', 'bunsen')
+robot_ip    = os.environ.get('ROBOT_IP', '')
+robot_index = int(os.environ.get('ROBOT_INDEX', '1'))
 
 cli_overrides = {}
 
@@ -78,6 +79,11 @@ for arg in sys.argv:
         robot_name = arg.split(':=', 1)[1]
     elif arg.startswith('robot_ip:='):
         robot_ip = arg.split(':=', 1)[1]
+    elif arg.startswith('robot_index:='):
+        try:
+            robot_index = int(arg.split(':=', 1)[1])
+        except ValueError:
+            pass
     elif ':=' in arg:
         key, val = arg.split(':=', 1)
         try:
@@ -88,7 +94,8 @@ for arg in sys.argv:
             except ValueError:
                 cli_overrides[key] = val
 
-cli_overrides['robot_name'] = robot_name
+cli_overrides['robot_name']  = robot_name
+cli_overrides['robot_index'] = robot_index
 
 
 # ---------------------------------------------------------------------------
@@ -136,10 +143,12 @@ def generate_launch_description():
     )
 
     # ── Task node ─────────────────────────────────────────────────────
+    # Node name matches the YAML section key so each robot picks up its own
+    # calibrated parameters from task_config.yaml automatically.
     task_node = Node(
         package='robot_task',
         executable='task_node',
-        name='robot_task_node',
+        name=f'robot{robot_index}_task_node',
         output='screen',
         parameters=[config_file, cli_overrides],
     )

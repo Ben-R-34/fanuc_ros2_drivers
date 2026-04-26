@@ -24,10 +24,33 @@ Import from any other script:
     from rotations import pick_up_die, present_to_camera, return_die, execute
 """
 
+import os
 import sys
 import time
 import threading
-sys.path.insert(0, '/home/astrum/Documents/Robots2Final/fanuc_ros2_drivers')
+
+# ── Path setup ────────────────────────────────────────────────────────────────
+# Add fanuc_ros2_drivers root to sys.path so src.msg_publishers... is importable
+# regardless of which directory the script is run from.
+_FANUC_ROOT = os.path.dirname(os.path.abspath(__file__))
+if _FANUC_ROOT not in sys.path:
+    sys.path.insert(0, _FANUC_ROOT)
+
+# ── .env loading ──────────────────────────────────────────────────────────────
+# Reads KEY=VALUE pairs from the workspace-root .env file into os.environ.
+# Existing env vars take precedence (os.environ.setdefault never overwrites).
+def _load_dotenv(path: str):
+    if not os.path.isfile(path):
+        return
+    with open(path) as _f:
+        for _line in _f:
+            _line = _line.strip()
+            if not _line or _line.startswith('#') or '=' not in _line:
+                continue
+            _key, _, _val = _line.partition('=')
+            os.environ.setdefault(_key.strip(), _val.strip())
+
+_load_dotenv(os.path.join(os.path.dirname(_FANUC_ROOT), '.env'))
 
 from src.msg_publishers.dependencies.robot_controller import robot   # EtherNet/IP robot link
 from src.msg_publishers.dependencies import FANUCethernetipDriver    # needed to refresh config bytes
@@ -35,7 +58,7 @@ from src.msg_publishers.dependencies import FANUCethernetipDriver    # needed to
 
 # ── Robot connection ──────────────────────────────────────────────────────────
 
-ROBOT_IP = '10.8.4.6'           # IP address on the FANUC controller
+ROBOT_IP = os.environ.get('ROBOT_IP', '')   # set in .env or export ROBOT_IP=<ip>
 
 HANDSHAKE_POLL_S    = 0.05   # seconds between R[1] polls while waiting for move to finish
 HANDSHAKE_TIMEOUT_S = 30     # seconds before giving up and raising an error
@@ -295,10 +318,10 @@ SPIN_CW = [
 #    SPIN_CCW ends with place-at-spin → ROLL_FORWARD starts with pick-from-spin ✓
 #  ROLL_LEFT:  SPIN_CW  + ROLL_FORWARD  (same chain logic)
 
-ROLL_BACKWARD = [
-    # ── pick up, then spin 180° around Z ─────────────────────────────────────
-    SPIN_CCW + SPIN_CCW + ROLL_FORWARD  # set die at spin area
-]
+ROLL_BACKWARD = (
+    # ── spin 180° around Z, then roll forward ────────────────────────────────
+    SPIN_CCW + SPIN_CCW + ROLL_FORWARD   # two CCW spins = 180° Z rotation, then roll
+)
 
 ROLL_RIGHT = SPIN_CCW + ROLL_FORWARD   # SPIN_CCW brings left  face to front → roll → left  face on top
 ROLL_LEFT  = SPIN_CW  + ROLL_FORWARD   # SPIN_CW  brings right face to front → roll → right face on top
