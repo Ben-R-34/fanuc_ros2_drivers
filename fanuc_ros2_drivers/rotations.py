@@ -26,6 +26,7 @@ Import from any other script:
 
 import sys
 import time
+import threading
 sys.path.insert(0, '/home/astrum/Documents/Robots2Final/fanuc_ros2_drivers')
 
 from src.msg_publishers.dependencies.robot_controller import robot   # EtherNet/IP robot link
@@ -36,9 +37,44 @@ from src.msg_publishers.dependencies import FANUCethernetipDriver    # needed to
 
 ROBOT_IP = '10.8.4.6'           # IP address on the FANUC controller
 
-
 HANDSHAKE_POLL_S    = 0.05   # seconds between R[1] polls while waiting for move to finish
 HANDSHAKE_TIMEOUT_S = 30     # seconds before giving up and raising an error
+POLL_INTERVAL_S     = 0.02   # background-thread poll rate for _wait_until
+POSITION_TOL_MM     = 5.0    # Cartesian distance threshold for "position reached"
+GRIPPER_TIMEOUT_S   = 10.0   # max seconds to wait for the gripper to complete
+GRIPPER_SYNC_REG    = 3      # R[3]: OnRobot gripper command/sync register (TP clears it when done)
+
+
+def _wait_until(condition_fn, timeout_s):
+    """
+    Block the calling thread until condition_fn() returns True.
+
+    All polling runs in a daemon thread; this thread blocks on threading.Event.wait()
+    so there is no time.sleep() in the calling thread.  Raises TimeoutError if
+    condition_fn() has not returned True after timeout_s seconds.
+    """
+    done = threading.Event()
+    exc  = [None]
+
+    def _poll():
+        deadline = time.time() + timeout_s
+        while time.time() < deadline:
+            try:
+                if condition_fn():
+                    done.set()
+                    return
+            except Exception as e:
+                exc[0] = e
+                done.set()
+                return
+            time.sleep(POLL_INTERVAL_S)
+        exc[0] = TimeoutError(f"Condition not met within {timeout_s}s — check robot/gripper state")
+        done.set()
+
+    threading.Thread(target=_poll, daemon=True).start()
+    done.wait()
+    if exc[0]:
+        raise exc[0]
 
 
 class _LazyRobot:
@@ -95,13 +131,26 @@ class _LazyRobot:
         self._bot.CurCartesianPosList[10] = fresh[10]  # Turn3
         self._bot.CurCartesianPosList[11] = fresh[11]  # Bitflip
 
+    # ── Completion checks — used by _wait_until callbacks ────────────────────────
+
+    def _position_reached(self, coords):
+        """True when the robot's XYZ is within POSITION_TOL_MM of the target."""
+        cur  = FANUCethernetipDriver.returnCartesianCurrentPostion(self._ip)
+        dist = sum((cur[i + 2] - coords[i]) ** 2 for i in range(3)) ** 0.5
+        return dist < POSITION_TOL_MM
+
+    def _gripper_done(self):
+        """True when the TP has cleared R[GRIPPER_SYNC_REG] back to 0 (gripper motion complete)."""
+        return FANUCethernetipDriver.readR_Register(self._ip, GRIPPER_SYNC_REG) == 0
+
     # ── Motion methods — send command non-blocking, then wait on R[1] handshake ──
 
     def write_cartesian_position(self, coords, blocking=True):
         self._connect()
         self._refresh_cartesian_config()                             # always use live config bytes
         self._bot.write_cartesian_position(coords, blocking=False)  # send without broken is_moving check
-        self._wait_for_move()                                        # wait for TP to clear R[1]
+        self._wait_for_move()                                        # R[1] handshake: TP signals move done
+        _wait_until(lambda: self._position_reached(coords), HANDSHAKE_TIMEOUT_S)  # confirm arm arrived
 
     def write_joint_offset(self, joint, value, blocking=True):
         self._connect()
@@ -113,7 +162,13 @@ class _LazyRobot:
         self._bot.write_joint_pose(joints, blocking=False)
         self._wait_for_move()
 
-    def __getattr__(self, name):   # all other calls (gripper, reads, etc.) go straight through
+    def onRobot_gripper(self, width_mm, force_n):
+        """Send gripper command and block until TP clears R[GRIPPER_SYNC_REG] (gripper done)."""
+        self._connect()
+        self._bot.onRobot_gripper(width_mm, force_n)
+        _wait_until(self._gripper_done, GRIPPER_TIMEOUT_S)
+
+    def __getattr__(self, name):   # all other calls (reads, etc.) go straight through
         self._connect()
         return getattr(self._bot, name)
 
@@ -179,63 +234,92 @@ PRE_PICK_POSE[2] += 80.0         # ...raised 80 mm so arm clears the die on appr
 
 # ── Direct rotations (define these first — reused by compound rotations below) ──
 
+# ── Uniform rotation flow ─────────────────────────────────────────────────────
+#
+#  Every rotation sequence follows the same pattern:
+#    1. pick  from spin area (die resting there, neutral wrist)
+#    2. rotate (carry, tip, reorient — whatever the rotation requires)
+#    3. place  back at spin area (neutral wrist, consistent rest position)
+#
+#  This means:
+#   - The die is always at the spin area between operations.
+#   - No rotation can "negate" a previous one by resetting to neutral mid-sequence
+#     while still holding the die — the gripper only goes neutral during the final
+#     pick (after the die has already been released and re-gripped in new orientation).
+#   - ROLL_RIGHT/ROLL_LEFT chain correctly: SPIN ends with place-at-spin,
+#     ROLL_FORWARD starts with pick-from-spin.
+# ─────────────────────────────────────────────────────────────────────────────
+
 ROLL_FORWARD = [
-    ('move',  [667.497, -348.564,   33.719, -177.384,  -1.816,  89.122]),   # rise to safe height at spin area (neutral wrist) — anchors the path before the WPR flip
-    ('move',  [669.417, -260.224,  -26.122, -117.506,  89.366, 154.260]),   # approach roll area from known position (P flips here)
-    ('place', [669.417, -260.224, -142.992, -117.506,  89.366, 154.260]),   # place die — P≈90° causes die to tip/roll forward when released
-    ('move',  [667.497, -348.564,   53.719, -177.384,  -1.816,  89.122]),   # reposition arm to above pick position (neutral wrist)
-    ('pick',  [667.497, -348.564,  -77.243, -177.384,  -1.816,  89.122]),   # grip die from spin area — front face is now on top
+    # Robot arrives already holding the die with camera-pose WPR (W=156.453, P=89.329, R=65.890)
+    ('move',  [669.417, -260.224,  -26.122,  156.453,  89.329,  65.890]),   # approach roll area, maintain camera-pose WPR
+    ('place', [669.417, -260.224, -142.992,  156.453,  89.329,  65.890]),   # set die at roll area — camera WPR tips die; die rolls to pick location
+    ('move',  [669.417, -260.224,  -26.122,  156.453,  89.329,  65.890]),   # lift above roll area before moving sideways
+    ('move',  [703.334, -365.535,  43.832,  -177.805,  -1.434,  87.403]),   # move above rolled-die location, rotate wrist to neutral
+    ('pick',  [703.334, -365.535, -60.608,  -177.805,  -1.434,  87.403]),   # pick with neutral wrist — die now in rolled orientation
+    ('move',  [703.334, -365.535,  33.000,  -177.805,  -1.434,  87.403]),   # lift above pick location before moving
+    ('move',  [669.417, -260.224,  -26.122,  156.453,  89.329,  65.890]),   # return to roll area approach height (camera WPR)
+    ('place', [669.417, -260.224, -142.992,  156.453,  89.329,  65.890]),   # set die back at roll area
 ]
 
-# SPIN_CW/CCW are defined before ROLL_RIGHT/ROLL_LEFT because those reuse them.
-#
 # Spin sequence — each step explained:
-#   1. move  — travel to spin area holding die (neutral wrist)
+#   1. pick  — grip die from spin area (neutral wrist)
 #   2. move  — reorient wrist ±90° while holding die — die physically spins with it
 #   3. place — lower, release die, lift clear  (wrist still at spun angle)
-#   4. move  — intermediate position (arm clears die)
-#   5. pick  — descend and grip die with neutral wrist — die is now spun relative to robot
-# For 'place' (step 3): WPR must match step 2 so the robot doesn't re-spin the die during descent.
-# For 'pick'  (step 5): same XY and Z as 'place' but with the original neutral WPR.
+#   4. move  — intermediate position (arm clears die, wrist returns to neutral)
+#   5. pick  — descend and grip die with neutral wrist — die is now spun relative to gripper
+#   6. place — set die at spin area (consistent rest position for next operation)
+# For step 3 WPR must match step 2 so the robot doesn't re-spin the die during descent.
 
 SPIN_CCW = [
-    ('move',  [667.497, -348.564,  33.719, -177.384,  -1.816,  89.122]),   # approach spin area (neutral wrist)
-    ('move',  [659.287, -359.247,  54.268,  178.150,   2.760, -177.932]),  # rotate wrist CCW — die spins with gripper (R: 89 → -178)
-    ('place', [667.497, -348.564, -77.243, -179.744,   -.037, -171.821]), # place at CCW-spun WPR (R≈-172, matches step above)
-    ('move',  [659.287, -359.247,  54.268, -177.384,  -1.816,  89.122]),  # return to neutral R=89 via -99° wrapping path (avoids joint limit)
-    ('pick',  [667.497, -348.564, -77.243, -177.384,  -1.816,  89.122]),  # pick with neutral wrist — die is now spun CCW
+    ('pick',  [667.497, -348.564,  -77.243, -177.384,  -1.816,  89.122]),   # pick die from spin area
+    ('move',  [659.287, -359.247,   54.268,  178.150,   2.760, -177.932]),  # rotate wrist CCW while holding die (R: 89 → -178) — die spins with gripper
+    ('place', [667.497, -348.564,  -77.243, -179.744,   -.037, -171.821]),  # place at CCW-spun WPR (R≈-172, matches step above)
+    ('move',  [659.287, -359.247,   54.268, -177.384,  -1.816,  89.122]),   # return to neutral R=89 via -99° wrapping path (avoids joint limit)
+    ('pick',  [667.497, -348.564,  -77.243, -177.384,  -1.816,  89.122]),   # pick with neutral wrist — die is now spun CCW
+    ('place', [667.497, -348.564,  -77.243, -177.384,  -1.816,  89.122]),   # set die at spin area
 ]
 
 SPIN_CW = [
-    ('move',         [667.497, -348.564,   33.719, -177.384,  -1.816,  89.122]),   # approach spin area (neutral wrist)
-    ('move',         [659.287, -359.247,   54.268, -178.054,   2.526,   2.029]),   # rotate wrist CW — die spins with gripper (R: 89 → 2)
-    ('place',        [667.497, -348.564,  -77.243, -179.744,   -.037,   3.775]),   # place at CW-spun WPR (R≈2, matches step above)
-    ('move',         [659.287, -359.247,   54.268, -178.054,   2.526,   2.029]),   # lift arm clear of die
-    ('pick',         [667.497, -348.564,  -77.243, -177.384,  -1.816,  89.122]),   # pick with neutral wrist — die is now spun CW
+    ('pick',  [667.497, -348.564,  -77.243, -177.384,  -1.816,  89.122]),   # pick die from spin area
+    ('move',  [659.287, -359.247,   54.268, -178.054,   2.526,   2.029]),   # rotate wrist CW while holding die (R: 89 → 2) — die spins with gripper
+    ('place', [667.497, -348.564,  -77.243, -179.744,   -.037,   3.775]),   # place at CW-spun WPR (R≈2, matches step above)
+    ('move',  [659.287, -359.247,   54.268, -178.054,   2.526,   2.029]),   # lift arm clear of die
+    ('pick',  [667.497, -348.564,  -77.243, -177.384,  -1.816,  89.122]),   # pick with neutral wrist — die is now spun CW
+    ('place', [667.497, -348.564,  -77.243, -177.384,  -1.816,  89.122]),   # set die at spin area
 ]
 
-# ── Compound rotations (built from the direct rotations above) ────────────────
+# ── Compound rotations ────────────────────────────────────────────────────────
 #
-#  ROLL_RIGHT: SPIN_CCW + ROLL_FORWARD  — brings left  face to front, roll puts it on top
-#  ROLL_LEFT:  SPIN_CW  + ROLL_FORWARD  — brings right face to front, roll puts it on top
+#  ROLL_RIGHT: SPIN_CCW + ROLL_FORWARD
+#    SPIN_CCW ends with place-at-spin → ROLL_FORWARD starts with pick-from-spin ✓
+#  ROLL_LEFT:  SPIN_CW  + ROLL_FORWARD  (same chain logic)
 
 ROLL_BACKWARD = [
-    # ── spin 180° around Z ───────────────────────────────────────────────────
-    ('move',         [667.497, -348.564,   33.719, -177.388,  -1.815, -87.494]),   # go to spin area, gripper facing down
-    ('move',         [684.777, -232.404,  -26.122,  128.926, -86.673, -38.764]),   # reorient wrist 180°
-    ('place',        [684.777, -232.404, -144.521,  128.926, -86.673, -38.764]),   # lower, release die, lift clear
-    ('joint_offset', 6, -180.0),                                                    # spin J6 back to neutral
-    ('pick',         [684.777, -232.404, -144.521, -177.388,  -1.815, -87.494]),   # TODO: neutral-wrist pick pose at same XY
-
-    # ── roll forward (die's back face is now pointing front) ─────────────────
-    ('move',  [669.417, -260.224,  -26.122, -117.506,  89.366, 154.260]),   # approach roll area holding die
-    ('place', [669.417, -260.224, -142.992, -117.506,  89.366, 154.260]),   # place die for roll
-    ('move',  [667.497, -348.564,   53.719, -177.384,  -1.816,  89.122]),   # reposition above pick
-    ('pick',  [667.497, -348.564,   -77.243, -177.384,  -1.816,  89.122]),  # pick die — back face now on top
+    # ── pick up, then spin 180° around Z ─────────────────────────────────────
+    SPIN_CCW + SPIN_CCW + ROLL_FORWARD  # set die at spin area
 ]
 
 ROLL_RIGHT = SPIN_CCW + ROLL_FORWARD   # SPIN_CCW brings left  face to front → roll → left  face on top
 ROLL_LEFT  = SPIN_CW  + ROLL_FORWARD   # SPIN_CW  brings right face to front → roll → right face on top
+
+# ── Camera presentation helpers ───────────────────────────────────────────────
+#  Used by dice_finder.py to bring the die to CAMERA_POSE for reading/verification.
+#  Always call 'return_to_spin' after camera_fn() to put the die back for next rotation.
+
+PICK_FROM_ROLL_TO_CAMERA = [
+    ('pick', [669.417, -260.224, -142.992,  156.453,  89.329,  65.890]),   # grip die from roll area (camera WPR)
+    ('move', CAMERA_POSE),                                                   # carry to camera
+]
+
+PICK_FROM_SPIN_TO_CAMERA = [
+    ('pick', [667.497, -348.564,  -77.243, -177.384,  -1.816,  89.122]),   # grip die from spin area (neutral WPR)
+    ('move', CAMERA_POSE),                                                   # carry to camera
+]
+
+RETURN_TO_SPIN = [
+    ('place', [667.497, -348.564,  -77.243, -177.384,  -1.816,  89.122]),  # set die at spin area
+]
 
 
 # ── Rotation dispatcher ───────────────────────────────────────────────────────
@@ -243,12 +327,15 @@ ROLL_LEFT  = SPIN_CW  + ROLL_FORWARD   # SPIN_CW  brings right face to front →
 #  Never rename the keys on the left — only swap the values on the right.
 
 ROTATIONS = {
-    'roll_forward':  ROLL_FORWARD,
-    'roll_backward': ROLL_BACKWARD,
-    'roll_right':    ROLL_RIGHT,
-    'roll_left':     ROLL_LEFT,
-    'spin_cw':       SPIN_CW,
-    'spin_ccw':      SPIN_CCW,
+    'roll_forward':          ROLL_FORWARD,
+    'roll_backward':         ROLL_BACKWARD,
+    'roll_right':            ROLL_RIGHT,
+    'roll_left':             ROLL_LEFT,
+    'spin_cw':               SPIN_CW,
+    'spin_ccw':              SPIN_CCW,
+    'pick_roll_to_camera':   PICK_FROM_ROLL_TO_CAMERA,
+    'pick_spin_to_camera':   PICK_FROM_SPIN_TO_CAMERA,
+    'return_to_spin':        RETURN_TO_SPIN,
 }
 
 
@@ -281,18 +368,16 @@ def execute(rotation_name):
             bot.write_joint_offset(joint=joint, value=degrees)   # rotate that joint by ±N degrees
 
         elif kind == 'place':
-            bot.write_cartesian_position(_above(step[1]))   # move to safe height above place position
-            bot.write_cartesian_position(step[1])           # lower straight down to place position
-            bot.onRobot_gripper(GRIPPER_OPEN_MM, GRIPPER_FORCE_N)   # open gripper — die rests on surface
-            time.sleep(1.5)                                          # wait for gripper to finish opening
-            bot.write_cartesian_position(_above(step[1]))   # lift gripper clear of the die
+            bot.write_cartesian_position(_above(step[1]))            # move to safe height above place position
+            bot.write_cartesian_position(step[1])                    # lower straight down to place position
+            bot.onRobot_gripper(GRIPPER_OPEN_MM, GRIPPER_FORCE_N)   # open gripper — blocks until R[3] cleared
+            bot.write_cartesian_position(_above(step[1]))            # lift gripper clear of the die
 
         elif kind == 'pick':
-            bot.write_cartesian_position(_above(step[1]))   # move to safe height above pick position
-            bot.write_cartesian_position(step[1])           # lower to grip position
-            bot.onRobot_gripper(GRIPPER_CLOSE_MM, GRIPPER_FORCE_N)  # close gripper on die
-            time.sleep(1.5)                                          # wait for gripper to finish closing
-            bot.write_cartesian_position(_above(step[1]))   # lift die to travel height
+            bot.write_cartesian_position(_above(step[1]))            # move to safe height above pick position
+            bot.write_cartesian_position(step[1])                    # lower to grip position
+            bot.onRobot_gripper(GRIPPER_CLOSE_MM, GRIPPER_FORCE_N)  # close gripper — blocks until R[3] cleared
+            bot.write_cartesian_position(_above(step[1]))            # lift die to travel height
 
 
 # ════════════════════════════════════════════════════════════════════════════
