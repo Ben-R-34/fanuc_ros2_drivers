@@ -7,7 +7,8 @@ Capture handshake
 -----------------
 1. A robot moves into position and sets its CAPTURE_REQUEST coil via Modbus.
 2. This node detects the set coil on its polling timer.
-3. Image is captured and pips are counted.
+3. Image is captured and pips are counted via the MindVision camera pipeline
+   implemented in pip_test.py (detect_pips).
 4. The pip count (1–6, or 0 on failure) is written to that robot's
    PIP_RESULT holding register.
 5. The CAPTURE_REQUEST coil is cleared — this is the robot's signal that
@@ -17,12 +18,13 @@ Only one robot can hold CAMERA_ACTIVE at a time (enforced by the task
 nodes), so simultaneous requests should not occur.  If they do, robot 1
 is served first.
 
-Requires: pymodbus >= 3.0
-    pip install pymodbus
-
-Plug in your pip-detection algorithm in _detect_pip_count().
+Requires: pymodbus >= 3.0, mvsdk, opencv-python
 """
 
+import contextlib
+import io
+import os as _os
+import sys as _sys
 import time
 
 import rclpy
@@ -35,32 +37,62 @@ except ImportError as exc:
     raise ImportError("pymodbus >= 3.0 is required: pip install pymodbus") from exc
 
 from modbus_server.register_map import (
-    COIL_ROBOT_1_CAPTURE_REQUEST,
-    COIL_ROBOT_2_CAPTURE_REQUEST,
     coil_capture_request,
     reg_pip_result,
 )
+
+# fanuc_ros2_drivers root — needed for mvsdk and pip_test.
+# setup_ws.bash adds this to PYTHONPATH on the partner's machine; the
+# fallback below covers running directly from the source tree.
+_DRIVERS_ROOT = _os.path.abspath(
+    _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..', '..', '..', '..')
+)
+if _os.path.isfile(_os.path.join(_DRIVERS_ROOT, 'mvsdk.py')):
+    if _DRIVERS_ROOT not in _sys.path:
+        _sys.path.insert(0, _DRIVERS_ROOT)
+
+try:
+    import mvsdk
+    from pip_test import open_camera, grab_frame, detect_pips
+    _CAMERA_AVAILABLE = True
+    _CAMERA_ERR = ''
+except ImportError as _e:
+    _CAMERA_AVAILABLE = False
+    _CAMERA_ERR = str(_e)
 
 
 class CameraServerNode(Node):
     """
     Parameters
     ----------
-    modbus_host      : str    Modbus server address         (default: localhost)
-    modbus_port      : int    Modbus server port            (default: 502)
-    poll_interval    : float  Seconds between coil checks   (default: 0.1)
-    camera_index     : int    OpenCV camera device index    (default: 0)
-    capture_timeout  : float  Max seconds to wait for frame (default: 5.0)
+    modbus_host      : str    Modbus server address          (default: localhost)
+    modbus_port      : int    Modbus server port             (default: 1502)
+    poll_interval    : float  Seconds between coil checks    (default: 0.1)
+    camera_index     : int    MindVision camera device index (default: 0)
+    capture_timeout  : float  Max seconds to wait for frame  (default: 5.0)
     """
 
     def __init__(self):
         super().__init__('camera_server_node')
-        self.declare_parameter('modbus_host',   'localhost')
-        self.declare_parameter('modbus_port',   1502)
-        self.declare_parameter('poll_interval', 0.1)
-        self.declare_parameter('camera_index',  0)
+        self.declare_parameter('modbus_host',     'localhost')
+        self.declare_parameter('modbus_port',     1502)
+        self.declare_parameter('poll_interval',   0.1)
+        self.declare_parameter('camera_index',    0)
         self.declare_parameter('capture_timeout', 5.0)
 
+        # ── Camera ───────────────────────────────────────────────────────
+        self._h_cam     = None
+        self._frame_buf = None
+        self._is_color  = None
+
+        if _CAMERA_AVAILABLE:
+            self._open_camera()
+        else:
+            self.get_logger().error(
+                f"mvsdk / pip_test not importable — camera disabled: {_CAMERA_ERR}"
+            )
+
+        # ── Modbus ───────────────────────────────────────────────────────
         self._client = ModbusTcpClient(
             self.get_parameter('modbus_host').value,
             port=self.get_parameter('modbus_port').value,
@@ -75,7 +107,29 @@ class CameraServerNode(Node):
         )
 
     # ------------------------------------------------------------------
-    # Connection
+    # Camera lifecycle
+    # ------------------------------------------------------------------
+
+    def _open_camera(self):
+        try:
+            idx = self.get_parameter('camera_index').value
+            self._h_cam, self._frame_buf, self._is_color = open_camera(idx)
+            self.get_logger().info(f"MindVision camera {idx} opened and warmed up")
+        except Exception as exc:
+            self.get_logger().error(f"Failed to open camera: {exc}")
+            self._h_cam = None
+
+    def _grab_frame(self):
+        if self._h_cam is None:
+            return None
+        try:
+            return grab_frame(self._h_cam, self._frame_buf, self._is_color)
+        except Exception as exc:
+            self.get_logger().error(f"Frame grab failed: {exc}")
+            return None
+
+    # ------------------------------------------------------------------
+    # Modbus connection
     # ------------------------------------------------------------------
 
     def _connect_with_retry(self, retries: int = 10, delay: float = 1.0):
@@ -95,7 +149,6 @@ class CameraServerNode(Node):
 
     def _poll(self):
         """Check capture request coils and serve any pending request."""
-        # Robot 1 takes priority if both somehow request simultaneously
         for robot_index in (1, 2):
             coil_addr = coil_capture_request(robot_index)
             result = self._client.read_coils(coil_addr, count=1)
@@ -104,10 +157,9 @@ class CameraServerNode(Node):
                     f"Failed to read capture_request coil for robot {robot_index}"
                 )
                 continue
-
             if result.bits[0]:
                 self._serve_capture(robot_index)
-                return  # handle one robot per poll cycle
+                return
 
     # ------------------------------------------------------------------
     # Capture and write result
@@ -118,11 +170,8 @@ class CameraServerNode(Node):
 
         pip_count = self._detect_pip_count()
 
-        self.get_logger().info(
-            f"[robot {robot_index}] pip count = {pip_count}"
-        )
+        self.get_logger().info(f"[robot {robot_index}] pip count = {pip_count}")
 
-        # Write pip result to holding register
         reg = reg_pip_result(robot_index)
         write_result = self._client.write_register(reg, pip_count)
         if write_result.isError():
@@ -130,7 +179,6 @@ class CameraServerNode(Node):
                 f"[robot {robot_index}] Failed to write pip result to register {reg}"
             )
 
-        # Clear the capture request coil — signals robot that result is ready
         coil_addr = coil_capture_request(robot_index)
         clear_result = self._client.write_coil(coil_addr, False)
         if clear_result.isError():
@@ -139,40 +187,39 @@ class CameraServerNode(Node):
             )
 
     # ------------------------------------------------------------------
-    # Pip detection — replace with real algorithm
+    # Pip detection
     # ------------------------------------------------------------------
 
     def _detect_pip_count(self) -> int:
-        """
-        Capture an image and return the pip count (1–6), or 0 on failure.
+        """Capture a frame and return the pip count (1–6), or 0 on failure."""
+        if not _CAMERA_AVAILABLE or self._h_cam is None:
+            self.get_logger().error("Camera not available — returning 0")
+            return 0
 
-        Replace this method body with your partner's pip detection algorithm.
-        The camera_index parameter selects which OpenCV device to open.
+        frame = self._grab_frame()
+        if frame is None:
+            return 0
 
-        Example integration:
-            import cv2
-            from my_vision_pkg import count_pips
-
-            cap = cv2.VideoCapture(self.get_parameter('camera_index').value)
-            ret, frame = cap.read()
-            cap.release()
-            if not ret:
-                return 0
-            return count_pips(frame)
-        """
-        # ── Placeholder ───────────────────────────────────────────────
-        self.get_logger().warn(
-            "Pip detection not yet implemented — returning 0.  "
-            "Replace _detect_pip_count() body with the real algorithm."
-        )
-        return 0
-        # ─────────────────────────────────────────────────────────────
+        try:
+            # detect_pips has diagnostic print statements; redirect to suppress them
+            with contextlib.redirect_stdout(io.StringIO()):
+                _, _, _, _, pip_count = detect_pips(frame)
+            return pip_count
+        except Exception as exc:
+            self.get_logger().error(f"detect_pips raised: {exc}")
+            return 0
 
     # ------------------------------------------------------------------
     # Shutdown
     # ------------------------------------------------------------------
 
     def destroy_node(self):
+        if self._h_cam is not None:
+            try:
+                mvsdk.CameraStop(self._h_cam)
+                mvsdk.CameraUnInit(self._h_cam)
+            except Exception:
+                pass
         self._client.close()
         super().destroy_node()
 
