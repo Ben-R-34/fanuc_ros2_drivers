@@ -702,7 +702,7 @@ class RobotTaskBase(Node):
             self.get_logger().info(
                 f"[CHECK_PIP_RESULT] face_1={pip} — queued discovery rotation"
             )
-            return State.SAFE_HOME_TO_SETDOWN
+            return State.ROTATE_DICE
 
         elif self._camera_pass == 1:
             # ── Second read: face_2 ───────────────────────────────────────
@@ -767,9 +767,9 @@ class RobotTaskBase(Node):
         await self._execute_named_rotation(self._current_rotation)
 
         if self._rotation_queue:
-            # More BFS rotations — re-pick then come straight back to setdown
+            # More BFS rotations — re-pick then go straight to next rotation
             self._current_rotation     = self._rotation_queue.pop(0)
-            self._post_dice_pick_state = State.SAFE_HOME_TO_SETDOWN
+            self._post_dice_pick_state = State.ROTATE_DICE
         else:
             # Queue exhausted — re-pick then go to final camera confirm
             self._current_rotation     = ''
@@ -882,7 +882,7 @@ class RobotTaskBase(Node):
             return State.MARK_PIP_DONE
 
         self._current_rotation = self._rotation_queue.pop(0)
-        return State.SAFE_HOME_TO_SETDOWN
+        return State.ROTATE_DICE
 
     # ── Pip confirmed: write coil, then proceed ───────────────────────
 
