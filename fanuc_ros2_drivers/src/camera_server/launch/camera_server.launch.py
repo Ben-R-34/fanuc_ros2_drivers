@@ -1,7 +1,15 @@
+import os
+
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+
+# Inject fanuc_ros2_drivers into PYTHONPATH so mvsdk and pip_test are
+# importable without sourcing setup_ws.bash.  Assumes launch is run from
+# the workspace root (same directory as the .env file).
+_fanuc_root = os.path.join(os.getcwd(), 'fanuc_ros2_drivers')
+_extra_pythonpath = _fanuc_root + ':' + os.environ.get('PYTHONPATH', '')
 
 
 def generate_launch_description():
@@ -25,5 +33,6 @@ def generate_launch_description():
                 'camera_index':    LaunchConfiguration('camera_index'),
                 'capture_timeout': LaunchConfiguration('capture_timeout'),
             }],
+            additional_env={'PYTHONPATH': _extra_pythonpath},
         ),
     ])
