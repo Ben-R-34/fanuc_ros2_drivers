@@ -640,11 +640,6 @@ class RobotTaskBase(Node):
 
     async def _handle_approach_camera(self):
         self.get_logger().info("[APPROACH_CAMERA]")
-        await self._send_cart_pose(**self._approach(self.camera_pose))
-        return State.DESCEND_TO_CAMERA
-
-    async def _handle_descend_to_camera(self):
-        self.get_logger().info("[DESCEND_TO_CAMERA]")
         loop = asyncio.get_running_loop()
         await loop.run_in_executor(None, self._mb_set_state, ROBOT_STATE_INSPECTING)
         await self._send_cart_pose(**self.camera_pose)
@@ -665,11 +660,6 @@ class RobotTaskBase(Node):
         self.get_logger().info(
             f"[INSPECT_AT_CAMERA] result={self._last_pip_count}  target={self._target_pip}"
         )
-        return State.ASCEND_FROM_CAMERA
-
-    async def _handle_ascend_from_camera(self):
-        self.get_logger().info("[ASCEND_FROM_CAMERA]")
-        await self._send_cart_pose(**self._approach(self.camera_pose))
         return State.RELEASE_CAMERA
 
     async def _handle_release_camera(self):
@@ -1023,9 +1013,7 @@ class RobotTaskBase(Node):
             State.WAIT_FOR_CAMERA:       self._handle_wait_for_camera,
             State.CLAIM_CAMERA:          self._handle_claim_camera,
             State.APPROACH_CAMERA:       self._handle_approach_camera,
-            State.DESCEND_TO_CAMERA:     self._handle_descend_to_camera,
             State.INSPECT_AT_CAMERA:     self._handle_inspect_at_camera,
-            State.ASCEND_FROM_CAMERA:    self._handle_ascend_from_camera,
             State.RELEASE_CAMERA:        self._handle_release_camera,
             State.CHECK_PIP_RESULT:      self._handle_check_pip_result,
             State.COMPUTE_ORIENTATION:   self._handle_compute_orientation,
