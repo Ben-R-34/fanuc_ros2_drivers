@@ -72,20 +72,20 @@ robot1_task_node:
     camera_r:   58.349
 
     # ── Conveyor pickup pose (end of the EVEN belt) ──────────
-    conveyor_pickup_x:  300.0   # ← CALIBRATE
-    conveyor_pickup_y:  500.0   # ← CALIBRATE
-    conveyor_pickup_z: -100.0   # ← CALIBRATE
-    conveyor_pickup_w:  180.0
-    conveyor_pickup_p:    0.0
-    conveyor_pickup_r:    0.0
+    conveyor_pickup_x:  144.543   # ← CALIBRATE
+    conveyor_pickup_y:  -653.358   # ← CALIBRATE
+    conveyor_pickup_z:  63.834   # ← CALIBRATE
+    conveyor_pickup_w:  179.609
+    conveyor_pickup_p:  0.085
+    conveyor_pickup_r:  91.031
 
     # ── Conveyor drop pose (end of the ODD belt) ─────────────
-    conveyor_drop_x:  400.0     # ← CALIBRATE
-    conveyor_drop_y:  600.0     # ← CALIBRATE
-    conveyor_drop_z: -100.0     # ← CALIBRATE
-    conveyor_drop_w:  180.0
-    conveyor_drop_p:    0.0
-    conveyor_drop_r:    0.0
+    conveyor_drop_x:  -212.577     # ← CALIBRATE
+    conveyor_drop_y:  -607.278     # ← CALIBRATE
+    conveyor_drop_z:  65.755     # ← CALIBRATE
+    conveyor_drop_w:  179.608
+    conveyor_drop_p:    0.085
+    conveyor_drop_r:    91.031
 
     # ── Gripper (OnRobot, mm / N) ────────────────────────────
     gripper_open_width:  120.0
