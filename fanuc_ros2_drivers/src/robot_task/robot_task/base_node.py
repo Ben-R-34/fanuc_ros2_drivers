@@ -723,7 +723,16 @@ class RobotTaskBase(Node):
             self.get_logger().info(
                 f"[CHECK_PIP_RESULT] final confirm pip={pip}"
             )
-            return State.MARK_PIP_DONE
+            if pip == target:
+                self.get_logger().info(
+                    f"[CHECK_PIP_RESULT] final confirm pip={pip} == target — confirm success"
+                )
+                return State.MARK_PIP_DONE
+            else:
+                self.get_logger().error(
+                    f"[CHECK_PIP_RESULT] final confirm pip={pip} != target={target} — confirm failed"
+                )
+                return State.ERROR
 
     def _next_state_after_pip_found(self) -> State:
         """Overridden by Robot2TaskNode for the final cycle (pip 6 → dice_pose)."""
@@ -772,10 +781,13 @@ class RobotTaskBase(Node):
         rest = next((s[1] for s in reversed(steps) if s[0] == 'place'), None)
         if rest is not None:
             x, y, z, w, p, r = rest
-            self.get_logger().info("[ROTATE_DICE] re-picking from roll-area rest position")
+            self.get_logger().info("[ROTATE_DICE] re-pick (roll-area rest)  approach")
             await self._send_cart_pose(x, y, z + self._travel_z, w, p, r)
+            self.get_logger().info("[ROTATE_DICE] re-pick (roll-area rest)  lower")
             await self._send_cart_pose(x, y, z, w, p, r)
+            self.get_logger().info("[ROTATE_DICE] re-pick (roll-area rest)  close gripper")
             await self._send_gripper(self.gripper_close_width, self.gripper_force)
+            self.get_logger().info("[ROTATE_DICE] re-pick (roll-area rest)  lift")
             await self._send_cart_pose(x, y, z + self._travel_z, w, p, r)
         else:
             self.get_logger().warn("[ROTATE_DICE] no rest position found in sequence")
@@ -818,31 +830,40 @@ class RobotTaskBase(Node):
             self.get_logger().error(f"[EXECUTE_ROTATION] unknown rotation '{rotation_name}'")
             return
 
-        self.get_logger().info(f"[EXECUTE_ROTATION] '{rotation_name}' ({len(steps)} steps)")
+        total = len(steps)
+        self.get_logger().info(f"[EXECUTE_ROTATION] '{rotation_name}' ({total} steps)")
 
-        for step in steps:
+        for i, step in enumerate(steps):
             kind = step[0]
+            x, y, z, w, p, r = step[1]
+            prefix = f"[EXECUTE_ROTATION] step {i+1}/{total} ({kind})"
 
             if kind == 'move':
-                x, y, z, w, p, r = step[1]
+                self.get_logger().info(f"{prefix}")
                 await self._send_cart_pose(x, y, z, w, p, r)
 
             elif kind == 'place':
-                x, y, z, w, p, r = step[1]
+                self.get_logger().info(f"{prefix}  approach")
                 await self._send_cart_pose(x, y, z + self._travel_z, w, p, r)
+                self.get_logger().info(f"{prefix}  lower")
                 await self._send_cart_pose(x, y, z, w, p, r)
+                self.get_logger().info(f"{prefix}  open gripper")
                 await self._send_gripper(self.gripper_open_width, force=30)
+                self.get_logger().info(f"{prefix}  lift")
                 await self._send_cart_pose(x, y, z + self._travel_z, w, p, r)
 
             elif kind == 'pick':
-                x, y, z, w, p, r = step[1]
+                self.get_logger().info(f"{prefix}  approach")
                 await self._send_cart_pose(x, y, z + self._travel_z, w, p, r)
+                self.get_logger().info(f"{prefix}  lower")
                 await self._send_cart_pose(x, y, z, w, p, r)
+                self.get_logger().info(f"{prefix}  close gripper")
                 await self._send_gripper(self.gripper_close_width, self.gripper_force)
+                self.get_logger().info(f"{prefix}  lift")
                 await self._send_cart_pose(x, y, z + self._travel_z, w, p, r)
 
             else:
-                self.get_logger().warn(f"[EXECUTE_ROTATION] unknown step kind '{kind}' — skipped")
+                self.get_logger().warn(f"{prefix} — unknown kind, skipped")
 
     async def _handle_compute_orientation(self):
         """
