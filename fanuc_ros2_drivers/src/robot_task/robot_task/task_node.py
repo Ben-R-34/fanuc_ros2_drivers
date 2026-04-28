@@ -22,45 +22,31 @@ from robot_task.robot2_node import Robot2TaskNode
 
 def _peek_robot_index() -> int:
     """
-    Resolve robot_index before node creation.  Checked in priority order:
+    Resolve robot_index before node creation.
 
-    1. Inline ROS2 param: --ros-args -p robot_index:=N  (from launch cli_overrides)
-    2. YAML params file:  --params-file <file>           (from launch config_file)
-    3. Default: 1
+    Scans ALL --params-file entries and returns the LAST robot_index found.
+    The launch file passes [task_config.yaml, cli_overrides_tempfile] in order,
+    so the cli_overrides value (robot_index:=N from the command line) always
+    wins by appearing last.  The temp file uses '/**' as the node key.
     """
-    # Priority 1: inline ROS2 arg (robot_index:=N appears in sys.argv)
-    for arg in sys.argv:
-        if arg.startswith('robot_index:='):
-            try:
-                return int(arg.split(':=', 1)[1])
-            except ValueError:
-                pass
+    import yaml
 
-    # Priority 2: YAML params file — search the node-specific section first,
-    # then any section that contains robot_index.
+    last_index = None
+
     for i, arg in enumerate(sys.argv):
         if arg == '--params-file' and i + 1 < len(sys.argv):
             try:
-                import yaml
                 with open(sys.argv[i + 1]) as f:
                     params = yaml.safe_load(f) or {}
-                # Check node-name-keyed sections (robot1_task_node / robot2_task_node)
-                for name in ('robot1_task_node', 'robot2_task_node', 'robot_task_node'):
-                    section = params.get(name, {})
+                for section in params.values():
                     if isinstance(section, dict):
                         idx = section.get('ros__parameters', {}).get('robot_index')
                         if idx is not None:
-                            return int(idx)
-                # Fallback: any section with robot_index
-                for node_params in params.values():
-                    if isinstance(node_params, dict):
-                        idx = node_params.get('ros__parameters', {}).get('robot_index')
-                        if idx is not None:
-                            return int(idx)
+                            last_index = int(idx)
             except Exception:
                 pass
 
-    return 1
+    return last_index if last_index is not None else 1
 
 
 def main(args=None):
