@@ -307,7 +307,12 @@ class RobotTaskBase(Node):
     # Movement helpers
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _clamp_deg(val: float) -> float:
+        return max(-179.9, min(179.9, val))
+
     async def _send_cart_pose(self, x, y, z, w=200.0, p=200.0, r=200.0):
+        w, p, r = self._clamp_deg(w), self._clamp_deg(p), self._clamp_deg(r)
         self.get_logger().info(
             f"  CartPose  x={x:.1f} y={y:.1f} z={z:.1f} w={w:.1f} p={p:.1f} r={r:.1f}"
         )
@@ -327,6 +332,7 @@ class RobotTaskBase(Node):
         await loop.run_in_executor(None, self._wait_cart_arrived)
 
     async def _send_joint_pose(self, joints):
+        joints = [self._clamp_deg(v) for v in joints]
         self.get_logger().info(f"  JointPose  {[f'{v:.1f}' for v in joints]}")
         goal = JointPose.Goal()
         goal.joint1, goal.joint2, goal.joint3 = float(joints[0]), float(joints[1]), float(joints[2])
