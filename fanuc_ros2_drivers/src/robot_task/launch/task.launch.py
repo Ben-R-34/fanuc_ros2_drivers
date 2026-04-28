@@ -63,6 +63,12 @@ for _arg in sys.argv:
 
 _load_dotenv(_dotenv_path)
 
+# dice_vision lives alongside the workspace .env — add it to PYTHONPATH so
+# the task node can import it without sourcing setup_ws.bash.
+_ws_root    = os.path.dirname(os.path.abspath(_dotenv_path))
+_fanuc_root = os.path.join(_ws_root, 'fanuc_ros2_drivers')
+_extra_pythonpath = _fanuc_root + ':' + os.environ.get('PYTHONPATH', '')
+
 
 # ---------------------------------------------------------------------------
 # Resolve robot_name, robot_ip, and any extra CLI parameter overrides
@@ -151,6 +157,7 @@ def generate_launch_description():
         name=f'robot{robot_index}_task_node',
         output='screen',
         parameters=[config_file, cli_overrides],
+        additional_env={'PYTHONPATH': _extra_pythonpath},
     )
 
     return LaunchDescription([
