@@ -50,12 +50,17 @@ from ament_index_python.packages import get_package_share_directory
 from fanuc_interfaces.action import CartPose, JointPose, OnRobotGripper, Conveyor
 from fanuc_interfaces.msg import ProxReadings
 
-# Add fanuc_ros2_drivers root so dice_vision is importable
+# Add fanuc_ros2_drivers root so dice_vision is importable when running from
+# the source tree.  In installed mode the launch environment (setup_ws.bash)
+# sets PYTHONPATH to include that directory, so the path arithmetic — which
+# lands in the install tree — is intentionally skipped when dice_vision is
+# not present at the computed location.
 _DRIVERS_ROOT = _os.path.abspath(
     _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..', '..', '..', '..')
 )
-if _DRIVERS_ROOT not in _sys.path:
-    _sys.path.insert(0, _DRIVERS_ROOT)
+if _os.path.isdir(_os.path.join(_DRIVERS_ROOT, 'dice_vision')):
+    if _DRIVERS_ROOT not in _sys.path:
+        _sys.path.insert(0, _DRIVERS_ROOT)
 
 from dice_vision.dice_model import from_visible_faces
 from dice_vision.rotation_planner import plan_to_value
