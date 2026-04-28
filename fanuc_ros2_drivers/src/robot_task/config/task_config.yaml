@@ -33,7 +33,7 @@ robot1_task_node:
     # ── Conveyor namespaces ──────────────────────────────────
     drop_conveyor_ns:   bunsen  # R1 drops on the odd (bunsen) belt
     pickup_conveyor_ns: beaker  # R1 picks up from the even (beaker) belt
-    drop_conveyor_cmd:  forward
+    drop_conveyor_cmd:  backward
 
     # ── Proximity sensor ─────────────────────────────────────
     prox_sensor_side: right     # ← CALIBRATE: whichever side detects the even belt
@@ -66,7 +66,7 @@ robot1_task_node:
     # Matches CAMERA_POSE from rotations.py.
     camera_x:  497.894
     camera_y: -938.334
-    camera_z:  728.0
+    camera_z:  928.0
     camera_w:  149.150
     camera_p:   89.3
     camera_r:   58.349

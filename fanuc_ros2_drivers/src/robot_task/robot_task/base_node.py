@@ -266,10 +266,10 @@ class RobotTaskBase(Node):
         self._pickup_conveyor_client  = ActionClient(self, Conveyor,       f'/{pickup_ns}/conveyor')
 
     def _create_subscriptions(self):
-        robot_ns = self.get_parameter('robot_name').value
+        pickup_ns = self.get_parameter('pickup_conveyor_ns').value
         self._prox_sub = self.create_subscription(
             ProxReadings,
-            f'/{robot_ns}/prox_readings',
+            f'/{pickup_ns}/prox_readings',
             self._prox_callback,
             10,
         )
