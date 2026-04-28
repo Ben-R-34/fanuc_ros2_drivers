@@ -650,16 +650,28 @@ class RobotTaskBase(Node):
         settle = self.get_parameter('camera_settle_time').value
         if settle > 0:
             await loop.run_in_executor(None, time.sleep, settle)
-        self.get_logger().info(
-            f"[INSPECT_AT_CAMERA] requesting capture "
-            f"(cycle={self._cycle}  target_pip={self._target_pip})"
-        )
-        self._last_pip_count = await loop.run_in_executor(
-            None, self._mb_request_capture_and_wait
-        )
-        self.get_logger().info(
-            f"[INSPECT_AT_CAMERA] result={self._last_pip_count}  target={self._target_pip}"
-        )
+
+        max_retries = 3
+        for attempt in range(max_retries + 1):
+            self.get_logger().info(
+                f"[INSPECT_AT_CAMERA] requesting capture "
+                f"(attempt {attempt + 1}/{max_retries + 1}  "
+                f"cycle={self._cycle}  target_pip={self._target_pip})"
+            )
+            self._last_pip_count = await loop.run_in_executor(
+                None, self._mb_request_capture_and_wait
+            )
+            self.get_logger().info(
+                f"[INSPECT_AT_CAMERA] result={self._last_pip_count}  target={self._target_pip}"
+            )
+            if self._last_pip_count != 0:
+                break
+            if attempt < max_retries:
+                self.get_logger().warn(
+                    f"[INSPECT_AT_CAMERA] got 0 — retrying ({attempt + 1}/{max_retries})"
+                )
+                await loop.run_in_executor(None, time.sleep, settle if settle > 0 else 0.5)
+
         return State.RELEASE_CAMERA
 
     async def _handle_release_camera(self):
