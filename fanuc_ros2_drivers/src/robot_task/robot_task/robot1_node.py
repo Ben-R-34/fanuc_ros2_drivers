@@ -11,10 +11,6 @@ Full sequence:
             → HOME → wait even sensor → stop even → pick up
   [cycle 2] camera loop (find pip 5) → drop on odd → start odd → FINAL_HOME
 
-After rotation (wrong pip):
-  cycle 0  → dice is at dice_pose   → re-pick via OPEN_GRIPPER
-  cycles 1+ → dice is on pickup conveyor → re-pick via OPEN_GRIPPER_CV
-
 Config (task_config.yaml, robot_index=1):
   drop_conveyor_ns:   <odd conveyor robot_name>
   pickup_conveyor_ns: <even conveyor robot_name>
@@ -32,11 +28,6 @@ class Robot1TaskNode(RobotTaskBase):
 
     def __init__(self):
         super().__init__('robot1_task_node')
-
-    def _post_rotate_pick_state(self) -> State:
-        # Cycle 0: dice stayed at dice_pose — re-open and descend there.
-        # Cycles 1+: dice stayed on pickup conveyor — use conveyor pickup sequence.
-        return State.OPEN_GRIPPER if self._cycle == 0 else State.OPEN_GRIPPER_CV
 
     async def execute_task(self):
         await self._run(self._base_handlers())

@@ -759,27 +759,33 @@ class RobotTaskBase(Node):
         return State.ROTATE_DICE
 
     async def _handle_rotate_dice(self):
-        """Execute _current_rotation (pick → reposition → place at rest area)."""
+        """Execute _current_rotation, then re-pick the die from the roll-area rest position."""
         self.get_logger().info(
             f"[ROTATE_DICE] executing '{self._current_rotation}'  "
             f"queue remaining: {len(self._rotation_queue)}"
         )
+        steps = self._rotation_steps.get(self._current_rotation, [])
         await self._execute_named_rotation(self._current_rotation)
 
-        if self._rotation_queue:
-            # More BFS rotations — re-pick then go straight to next rotation
-            self._current_rotation     = self._rotation_queue.pop(0)
-            self._post_dice_pick_state = State.ROTATE_DICE
+        # Re-pick die from the last 'place' position (roll-area rest).
+        # The die always lives here between rotations — dice_pose is not involved.
+        rest = next((s[1] for s in reversed(steps) if s[0] == 'place'), None)
+        if rest is not None:
+            x, y, z, w, p, r = rest
+            self.get_logger().info("[ROTATE_DICE] re-picking from roll-area rest position")
+            await self._send_cart_pose(x, y, z + self._travel_z, w, p, r)
+            await self._send_cart_pose(x, y, z, w, p, r)
+            await self._send_gripper(self.gripper_close_width, self.gripper_force)
+            await self._send_cart_pose(x, y, z + self._travel_z, w, p, r)
         else:
-            # Queue exhausted — re-pick then go to final camera confirm
-            self._current_rotation     = ''
-            self._post_dice_pick_state = State.SAFE_HOME_TO_CAMERA
+            self.get_logger().warn("[ROTATE_DICE] no rest position found in sequence")
 
-        return self._post_rotate_pick_state()
-
-    def _post_rotate_pick_state(self) -> State:
-        """Which open-gripper state to enter after rotation. Subclasses override."""
-        return State.OPEN_GRIPPER_CV
+        if self._rotation_queue:
+            self._current_rotation = self._rotation_queue.pop(0)
+            return State.ROTATE_DICE
+        else:
+            self._current_rotation = ''
+            return State.SAFE_HOME_TO_CAMERA
 
     def _load_rotation_config(self):
         """Load rotations_r{robot_index}.yaml from the installed package share directory."""

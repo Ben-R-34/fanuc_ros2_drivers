@@ -12,12 +12,6 @@ Full sequence:
             → HOME → wait odd sensor → stop odd → pick up
   [cycle 2] camera loop (pip 6) → place at dice_pose → FINAL_HOME
 
-Rotation setdown
-----------------
-R2 always sets the dice down at dice_pose (a fixed stable surface) rather than
-back on the conveyor.  After rotation it re-picks from dice_pose.
-Calibrate dice_x/y/z in task_config.yaml to a flat surface within R2's reach.
-
 Gripper
 -------
 R2 uses the Schunk gripper ('open'/'close') — _create_action_clients replaces
@@ -84,9 +78,6 @@ class Robot2TaskNode(RobotTaskBase):
         if self._cycle == len(self._PIP_SEQUENCE) - 1:
             return State.SAFE_HOME_TO_FINAL
         return State.SAFE_HOME_TO_CV_DROP
-
-    def _post_rotate_pick_state(self) -> State:
-        return State.OPEN_GRIPPER
 
     # ── Final placement at dice_pose (cycle 2 only) ───────────────────
     # Per spec: "set the dice down at the dice position" after finding pip 6.
