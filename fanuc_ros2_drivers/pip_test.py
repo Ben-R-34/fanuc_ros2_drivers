@@ -99,15 +99,15 @@ def open_camera(index: int):
     buf = (c_ubyte * (max_w * max_h * ch))()
     mvsdk.CameraSetAeState(h, True)
     mvsdk.CameraSetAeTarget(h, AE_TARGET)
+    mvsdk.CameraSetTriggerMode(h, 1)   # 1 = software trigger (request/response)
     mvsdk.CameraPlay(h)
     print(f'Camera opened: {"colour" if is_color else "mono"}, max {max_w}×{max_h}')
 
-    # Discard several frames so auto-exposure has time to converge and the
-    # hardware finishes initialising.  Grabbing immediately after CameraPlay
-    # causes a timeout (error -12 / CAMERA_STATUS_TIME_OUT).
+    # Warm up auto-exposure with a few software-triggered frames.
     print('Warming up camera...')
     for _ in range(10):
         try:
+            mvsdk.CameraSoftTrigger(h)
             raw, head = mvsdk.CameraGetImageBuffer(h, 1000)
             mvsdk.CameraReleaseImageBuffer(h, raw)
         except mvsdk.CameraException:
@@ -117,7 +117,8 @@ def open_camera(index: int):
 
 
 def grab_frame(h, buf, is_color) -> np.ndarray:
-    """Grab one frame and return a BGR numpy array."""
+    """Send a software trigger and return the captured frame as a BGR numpy array."""
+    mvsdk.CameraSoftTrigger(h)
     raw, head = mvsdk.CameraGetImageBuffer(h, 2000)
     mvsdk.CameraImageProcess(h, raw, addressof(buf), head)
     mvsdk.CameraReleaseImageBuffer(h, raw)
