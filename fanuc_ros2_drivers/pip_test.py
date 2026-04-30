@@ -26,6 +26,7 @@ Tuning guide
 
 import os
 import sys
+import time
 from ctypes import addressof, c_ubyte
 
 import cv2
@@ -103,15 +104,17 @@ def open_camera(index: int):
     mvsdk.CameraPlay(h)
     print(f'Camera opened: {"colour" if is_color else "mono"}, max {max_w}×{max_h}')
 
-    # Warm up auto-exposure with a few software-triggered frames.
-    print('Warming up camera...')
-    for _ in range(10):
+    # Warm up auto-exposure with software-triggered frames spaced 100 ms apart
+    # so the AE algorithm has time to converge between each frame.
+    print('Warming up camera (trigger mode)...')
+    for _ in range(30):
         try:
             mvsdk.CameraSoftTrigger(h)
             raw, head = mvsdk.CameraGetImageBuffer(h, 1000)
             mvsdk.CameraReleaseImageBuffer(h, raw)
         except mvsdk.CameraException:
             pass
+        time.sleep(0.1)
 
     return h, buf, is_color
 
@@ -119,6 +122,7 @@ def open_camera(index: int):
 def grab_frame(h, buf, is_color) -> np.ndarray:
     """Send a software trigger and return the captured frame as a BGR numpy array."""
     mvsdk.CameraSoftTrigger(h)
+    time.sleep(0.05)   # give the sensor time to expose before reading the buffer
     raw, head = mvsdk.CameraGetImageBuffer(h, 2000)
     mvsdk.CameraImageProcess(h, raw, addressof(buf), head)
     mvsdk.CameraReleaseImageBuffer(h, raw)
