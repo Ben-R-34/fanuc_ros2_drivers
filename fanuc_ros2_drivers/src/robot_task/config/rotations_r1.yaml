@@ -66,7 +66,7 @@ sequences:
   # roll_backward = spin_ccw + spin_ccw + roll_forward  (180° Z spin + roll)
 
   roll_right:
-    # spin_ccw (6 steps)
+    # spin_ccw portion — ends with pick (die in hand), no rest-place so gripper stays closed
     - [move,  [669.417, -260.224,  -26.122,  156.453,  89.329,  65.890]]
     - [place, [669.417, -260.224, -142.992,  156.453,  89.329,  65.890]]
     - [move,  [669.417, -260.224,  -26.122,  156.453,  89.329,  65.890]]   # lift above roll area before moving sideways
@@ -75,9 +75,8 @@ sequences:
     - [move,  [659.287, -359.247,   54.268,  178.150,   2.760, -177.932]]  # rotate wrist CCW while holding die (R: 89→-178)
     - [place, [667.497, -348.564,  -77.243, -179.744,   -0.037, -171.821]] # place at CCW-spun WPR
     - [move,  [659.287, -359.247,   54.268, -177.384,  -1.816,  89.122]]   # return wrist to neutral (avoids joint limit)
-    - [pick,  [667.497, -348.564,  -77.243, -177.384,  -1.816,  89.122]]   # pick with neutral wrist — die now spun CCW
-    - [place, [667.497, -348.564,  -77.243, -177.384,  -1.816,  89.122]] 
-    # roll_forward (8 steps)
+    - [pick,  [667.497, -348.564,  -77.243, -177.384,  -1.816,  89.122]]   # pick with neutral wrist — die now spun CCW; robot still holding die
+    # roll_forward portion (8 steps)
     - [move,  [669.417, -260.224,  -26.122,  156.453,  89.329,  65.890]]   # approach roll area, maintain camera-pose WPR
     - [place, [669.417, -260.224, -142.992,  156.453,  89.329,  65.890]]   # set die at roll area — WPR tips die; die rolls to pick location
     - [move,  [669.417, -260.224,  -26.122,  156.453,  89.329,  65.890]]   # lift above roll area before moving sideways
