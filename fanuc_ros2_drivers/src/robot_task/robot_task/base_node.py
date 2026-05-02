@@ -579,6 +579,8 @@ class RobotTaskBase(Node):
         )
         loop = asyncio.get_running_loop()
         await loop.run_in_executor(None, self._poll_own_sensor)
+        self.get_logger().info("[WAIT_OWN_SENSOR] sensor triggered — waiting 2s for dice to settle")
+        await loop.run_in_executor(None, time.sleep, 2.0)
         return State.STOP_CONVEYOR
 
     async def _handle_stop_conveyor(self):
