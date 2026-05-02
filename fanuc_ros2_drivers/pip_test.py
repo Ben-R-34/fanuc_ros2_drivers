@@ -55,8 +55,8 @@ AE_TARGET     = 80
 # H 7–30  = yellow hue band
 # S ≥ 126 = excludes low-saturation objects (white, grey, metallic gripper)
 # V 39–119 = excludes both very dark and very bright (overexposed) regions
-LOWER_YELLOW  = np.array([ 20, 91,  200])
-UPPER_YELLOW  = np.array([37, 246, 255])
+LOWER_YELLOW  = np.array([7, 131, 29])
+UPPER_YELLOW  = np.array([32, 255, 116])
 
 # Morphological close kernel: fills pip holes AND small gaps from partial HSV coverage.
 CLOSE_SIZE    = 21   # pixels — increase if the mask has large gaps inside the dice
