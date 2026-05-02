@@ -622,7 +622,6 @@ class RobotTaskBase(Node):
         self.get_logger().info("[SAFE_HOME_TO_CAMERA]")
         loop = asyncio.get_running_loop()
         await loop.run_in_executor(None, self._mb_set_state, ROBOT_STATE_TO_CAMERA)
-        await self._send_joint_pose(self.home_joints)
         return State.WAIT_FOR_CAMERA
 
     async def _handle_wait_for_camera(self):
@@ -934,7 +933,6 @@ class RobotTaskBase(Node):
         self.get_logger().info("[SAFE_HOME_TO_CV_DROP]")
         loop = asyncio.get_running_loop()
         await loop.run_in_executor(None, self._mb_set_state, ROBOT_STATE_TO_CONVEYOR)
-        await self._send_joint_pose(self.home_joints)
         return State.APPROACH_CV_DROP
 
     async def _handle_approach_cv_drop(self):
