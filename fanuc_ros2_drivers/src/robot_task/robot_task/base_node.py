@@ -771,29 +771,12 @@ class RobotTaskBase(Node):
         return State.ROTATE_DICE
 
     async def _handle_rotate_dice(self):
-        """Execute _current_rotation, then re-pick the die from the roll-area rest position."""
+        """Execute _current_rotation — sequences end holding the die, no re-pick needed."""
         self.get_logger().info(
             f"[ROTATE_DICE] executing '{self._current_rotation}'  "
             f"queue remaining: {len(self._rotation_queue)}"
         )
-        steps = self._rotation_steps.get(self._current_rotation, [])
         await self._execute_named_rotation(self._current_rotation)
-
-        # Re-pick die from the last 'place' position (roll-area rest).
-        # The die always lives here between rotations — dice_pose is not involved.
-        rest = next((s[1] for s in reversed(steps) if s[0] == 'place'), None)
-        if rest is not None:
-            x, y, z, w, p, r = rest
-            self.get_logger().info("[ROTATE_DICE] re-pick (roll-area rest)  approach")
-            await self._send_cart_pose(x, y, z + self._travel_z, w, p, r)
-            self.get_logger().info("[ROTATE_DICE] re-pick (roll-area rest)  lower")
-            await self._send_cart_pose(x, y, z, w, p, r)
-            self.get_logger().info("[ROTATE_DICE] re-pick (roll-area rest)  close gripper")
-            await self._send_gripper(self.gripper_close_width, self.gripper_force)
-            self.get_logger().info("[ROTATE_DICE] re-pick (roll-area rest)  lift")
-            await self._send_cart_pose(x, y, z + self._travel_z, w, p, r)
-        else:
-            self.get_logger().warn("[ROTATE_DICE] no rest position found in sequence")
 
         if self._rotation_queue:
             self._current_rotation = self._rotation_queue.pop(0)
