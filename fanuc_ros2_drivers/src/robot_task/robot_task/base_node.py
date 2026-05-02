@@ -362,7 +362,6 @@ class RobotTaskBase(Node):
             except Exception as exc:
                 error[0] = exc
             finally:
-                time.sleep(self.gripper_settle_time)
                 done.set()
 
         def _on_goal_accepted(future):
@@ -382,6 +381,7 @@ class RobotTaskBase(Node):
         await loop.run_in_executor(None, done.wait)
         if error[0]:
             raise error[0]
+        await loop.run_in_executor(None, time.sleep, self.gripper_settle_time)
 
     async def _send_drop_conveyor(self, command: str):
         self.get_logger().info(f"  DropConveyor  command={command}")
