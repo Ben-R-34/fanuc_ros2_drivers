@@ -22,6 +22,7 @@ Controls
 
 import os
 import sys
+import time
 from ctypes import addressof, c_ubyte
 
 import cv2
@@ -56,24 +57,31 @@ def open_camera(index: int):
     buf = (c_ubyte * (max_w * max_h * ch))()
     mvsdk.CameraSetAeState(h, True)
     mvsdk.CameraSetAeTarget(h, AE_TARGET)
+    mvsdk.CameraSetTriggerMode(h, 1)
     mvsdk.CameraPlay(h)
     print(f'Camera opened: {"colour" if is_color else "mono"}, max {max_w}×{max_h}')
 
-    # Discard several frames so auto-exposure has time to converge and the
-    # hardware finishes initialising — grabbing immediately after CameraPlay
-    # causes a timeout (error -12 / CAMERA_STATUS_TIME_OUT).
-    print('Warming up camera...')
-    for _ in range(10):
+    print('Warming up AE in trigger mode...')
+    for _ in range(50):
         try:
+            mvsdk.CameraSoftTrigger(h)
             raw, head = mvsdk.CameraGetImageBuffer(h, 1000)
             mvsdk.CameraReleaseImageBuffer(h, raw)
         except mvsdk.CameraException:
             pass
+        time.sleep(0.15)
+
+    exposure_us = mvsdk.CameraGetExposureTime(h)
+    mvsdk.CameraSetAeState(h, False)
+    mvsdk.CameraSetExposureTime(h, exposure_us)
+    print(f'AE locked — exposure={exposure_us:.0f} µs')
 
     return h, buf, is_color, ch
 
 
 def grab_frame(h, buf, is_color, ch) -> np.ndarray:
+    mvsdk.CameraSoftTrigger(h)
+    time.sleep(0.5)
     raw, head = mvsdk.CameraGetImageBuffer(h, 2000)
     mvsdk.CameraImageProcess(h, raw, addressof(buf), head)
     mvsdk.CameraReleaseImageBuffer(h, raw)
