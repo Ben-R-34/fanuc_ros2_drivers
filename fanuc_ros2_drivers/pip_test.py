@@ -62,7 +62,7 @@ CLOSE_SIZE    = 21   # pixels — increase if the mask has large gaps inside the
 
 WARP_SIZE     = 250  # normalised dice-face canvas (pixels)
 
-MIN_AREA      = 1000    # min pip area in WARP_SIZE×WARP_SIZE space  (px²)
+MIN_AREA      = 900    # min pip area in WARP_SIZE×WARP_SIZE space  (px²)
 MAX_AREA      = 15000 # max pip area — must scale with WARP_SIZE; the single pip on
                       # a "1" die fills ~20% of the 250×250 canvas (~12 500 px²)
 MIN_CIRC      = 0.40 # minimum circularity  (1.0 = perfect circle)
