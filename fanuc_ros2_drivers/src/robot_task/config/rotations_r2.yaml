@@ -66,12 +66,7 @@ sequences:
     # roll_forward (8 steps) — copy from roll_forward above after calibrating
     - [move,  [483.417, 374.466, -60.0, 88.209, -62.211, 179.652]]   # ← CALIBRATE: approach roll area
     - [place, [483.417, 374.466, -129.889, 88.209, -62.211, 179.652]]   # ← CALIBRATE: set die at roll area
-    - [move,  [483.417, 374.466, -29.0, 88.209, -62.211, 179.652]]   # ← CALIBRATE: lift above roll area
-    - [move,  [481.785, 392.418, -68.805, 179.003, 0.774, 114.487]]   # ← CALIBRATE: above rolled-die location
-    - [pick,  [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]]   # ← CALIBRATE: pick with neutral wrist
-    - [move,  [481.785, 392.418, -68.805, 179.003, 0.774, 114.487]]   # ← CALIBRATE: lift above pick location
-    - [move,  [483.417, 374.466, -29.0, 88.209, -62.211, 179.652]]   # ← CALIBRATE: return to roll area
-    - [place, [483.417, 374.466, -129.889, 88.209, -62.211, 179.652]] 
+
 
   roll_left:
     # spin_cw (6 steps)
@@ -84,12 +79,7 @@ sequences:
     # roll_forward (8 steps)
     - [move,  [483.417, 374.466, -60.0, 88.209, -62.211, 179.652]]   # ← CALIBRATE: approach roll area
     - [place, [483.417, 374.466, -129.889, 88.209, -62.211, 179.652]]   # ← CALIBRATE: set die at roll area
-    - [move,  [483.417, 374.466, -29.0, 88.209, -62.211, 179.652]]   # ← CALIBRATE: lift above roll area
-    - [move,  [481.785, 392.418, -68.805, 179.003, 0.774, 114.487]]   # ← CALIBRATE: above rolled-die location
-    - [pick,  [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]]   # ← CALIBRATE: pick with neutral wrist
-    - [move,  [481.785, 392.418, -68.805, 179.003, 0.774, 114.487]]   # ← CALIBRATE: lift above pick location
-    - [move,  [483.417, 374.466, -29.0, 88.209, -62.211, 179.652]]   # ← CALIBRATE: return to roll area
-    - [place, [483.417, 374.466, -129.889, 88.209, -62.211, 179.652]] 
+
 
   roll_backward:
     # spin_ccw + spin_ccw + roll_forward (20 steps total)
@@ -108,9 +98,4 @@ sequences:
     # roll_forward
     - [move,  [483.417, 374.466, -60.0, 88.209, -62.211, 179.652]]   # ← CALIBRATE: approach roll area
     - [place, [483.417, 374.466, -129.889, 88.209, -62.211, 179.652]]   # ← CALIBRATE: set die at roll area
-    - [move,  [483.417, 374.466, -29.0, 88.209, -62.211, 179.652]]   # ← CALIBRATE: lift above roll area
-    - [move,  [481.785, 392.418, -68.805, 179.003, 0.774, 114.487]]   # ← CALIBRATE: above rolled-die location
-    - [pick,  [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]]   # ← CALIBRATE: pick with neutral wrist
-    - [move,  [481.785, 392.418, -68.805, 179.003, 0.774, 114.487]]   # ← CALIBRATE: lift above pick location
-    - [move,  [483.417, 374.466, -29.0, 88.209, -62.211, 179.652]]   # ← CALIBRATE: return to roll area
-    - [place, [483.417, 374.466, -129.889, 88.209, -62.211, 179.652]] 
+

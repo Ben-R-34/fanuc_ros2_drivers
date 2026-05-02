@@ -79,12 +79,7 @@ sequences:
     # roll_forward portion (8 steps)
     - [move,  [669.417, -260.224,  -26.122,  156.453,  89.329,  65.890]]   # approach roll area, maintain camera-pose WPR
     - [place, [669.417, -260.224, -142.992,  156.453,  89.329,  65.890]]   # set die at roll area — WPR tips die; die rolls to pick location
-    - [move,  [669.417, -260.224,  -26.122,  156.453,  89.329,  65.890]]   # lift above roll area before moving sideways
-    - [move,  [703.334, -365.535,   43.832, -177.805,  -1.434,  87.403]]   # move above rolled-die location, rotate wrist to neutral
-    - [pick,  [669.417, -365.535,  -60.608, -177.805,  -1.434,  87.403]]   # pick with neutral wrist — die now in rolled orientation
-    - [move,  [669.417, -365.535,   33.000, -177.805,  -1.434,  87.403]]   # lift above pick location before moving
-    - [move,  [669.417, -260.224,  -26.122,  156.453,  89.329,  65.890]]   # return to roll area at camera WPR
-    - [place, [669.417, -260.224, -142.992,  156.453,  89.329,  65.890]] 
+
 
   roll_left:
     # spin_cw (6 steps)
@@ -101,11 +96,7 @@ sequences:
     - [move,  [669.417, -260.224,  -26.122,  156.453,  89.329,  65.890]]   # approach roll area, maintain camera-pose WPR
     - [place, [669.417, -260.224, -142.992,  156.453,  89.329,  65.890]]   # set die at roll area — WPR tips die; die rolls to pick location
     - [move,  [669.417, -260.224,  -26.122,  156.453,  89.329,  65.890]]   # lift above roll area before moving sideways
-    - [move,  [703.334, -365.535,   43.832, -177.805,  -1.434,  87.403]]   # move above rolled-die location, rotate wrist to neutral
-    - [pick,  [669.417, -365.535,  -60.608, -177.805,  -1.434,  87.403]]   # pick with neutral wrist — die now in rolled orientation
-    - [move,  [669.417, -365.535,   33.000, -177.805,  -1.434,  87.403]]   # lift above pick location before moving
-    - [move,  [669.417, -260.224,  -26.122,  156.453,  89.329,  65.890]]   # return to roll area at camera WPR
-    - [place, [669.417, -260.224, -142.992,  156.453,  89.329,  65.890]] 
+
 
   roll_backward:
     # spin_ccw (6 steps)
@@ -131,9 +122,5 @@ sequences:
     # roll_forward (8 steps)
     - [move,  [669.417, -260.224,  -26.122,  156.453,  89.329,  65.890]]   # approach roll area, maintain camera-pose WPR
     - [place, [669.417, -260.224, -142.992,  156.453,  89.329,  65.890]]   # set die at roll area — WPR tips die; die rolls to pick location
-    - [move,  [669.417, -260.224,  -26.122,  156.453,  89.329,  65.890]]   # lift above roll area before moving sideways
-    - [move,  [703.334, -365.535,   43.832, -177.805,  -1.434,  87.403]]   # move above rolled-die location, rotate wrist to neutral
-    - [pick,  [669.417, -365.535,  -60.608, -177.805,  -1.434,  87.403]]   # pick with neutral wrist — die now in rolled orientation
-    - [move,  [669.417, -365.535,   33.000, -177.805,  -1.434,  87.403]]   # lift above pick location before moving
-    - [move,  [669.417, -260.224,  -26.122,  156.453,  89.329,  65.890]]   # return to roll area at camera WPR
-    - [place, [669.417, -260.224, -142.992,  156.453,  89.329,  65.890]] 
+ # lift above roll area before moving sideways
+
