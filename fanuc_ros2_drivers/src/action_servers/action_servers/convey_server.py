@@ -58,13 +58,16 @@ class convey_server(Node):
             return CancelResponse.ACCEPT
 
     async def execute_callback(self, goal_handle):
-        # WIP: Add Try/Except to catch possible error
-        self.bot.conveyor(self.goal.command)
-
-        goal_handle.succeed()
         result = Conveyor.Result()
-        result.success = True
-        self.goal = Conveyor.Goal() # Reset
+        try:
+            self.bot.conveyor(self.goal.command)
+            goal_handle.succeed()
+            result.success = True
+        except Exception as exc:
+            self.get_logger().error(f'Conveyor "{self.goal.command}" failed: {exc}')
+            goal_handle.abort()
+            result.success = False
+        self.goal = Conveyor.Goal()
         return result
 
     def destroy(self):
