@@ -74,7 +74,6 @@ sequences:
     - [pick,  [669.417, -260.224,  -77.243, -177.384,  -1.816,  89.122]]   # pick with neutral wrist — die now spun CCW; robot still holding die
     # roll_forward portion (8 steps)
     - [move,  [669.417, -260.224,  -26.122,  156.453,  89.329,  65.890]]   # approach roll area, maintain camera-pose WPR
-    - [place, [669.417, -260.224, -142.992,  156.453,  89.329,  65.890]]   # set die at roll area — WPR tips die; die rolls to pick location
 
 
   roll_left:
@@ -90,7 +89,6 @@ sequences:
     - [pick,  [669.417, -260.224,  -77.243, -177.384,  -1.816,  89.122]]   # pick with neutral wrist — die now spun CW 
     # roll_forward (8 steps)
     - [move,  [669.417, -260.224,  -26.122,  156.453,  89.329,  65.890]]   # approach roll area, maintain camera-pose WPR
-    - [place, [669.417, -260.224, -142.992,  156.453,  89.329,  65.890]]   # set die at roll area — WPR tips die; die rolls to pick location
 
 
   roll_backward:
@@ -116,6 +114,5 @@ sequences:
     - [pick,  [667.497, -348.564,  -77.243, -177.384,  -1.816,  89.122]]   # pick with neutral wrist — die now spun CCW
     # roll_forward (8 steps)
     - [move,  [669.417, -260.224,  -26.122,  156.453,  89.329,  65.890]]   # approach roll area, maintain camera-pose WPR
-    - [place, [669.417, -260.224, -142.992,  156.453,  89.329,  65.890]]   # set die at roll area — WPR tips die; die rolls to pick location
  # lift above roll area before moving sideways
 

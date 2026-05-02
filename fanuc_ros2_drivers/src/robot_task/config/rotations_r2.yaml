@@ -61,7 +61,6 @@ sequences:
     - [place, [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]]
     # roll_forward (8 steps) — copy from roll_forward above after calibrating
     - [move,  [481.785, 392.418, -60.0, 88.209, -62.211, 179.652]]   # ← CALIBRATE: approach roll area
-    - [place, [481.785, 392.418, -129.889, 88.209, -62.211, 179.652]]   # ← CALIBRATE: set die at roll area
 
 
   roll_left:
@@ -74,7 +73,6 @@ sequences:
     - [place, [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]] 
     # roll_forward (8 steps)
     - [move,  [481.785, 392.418, -60.0, 88.209, -62.211, 179.652]]   # ← CALIBRATE: approach roll area
-    - [place, [481.785, 392.418, -129.889, 88.209, -62.211, 179.652]]   # ← CALIBRATE: set die at roll area
 
 
   roll_backward:
