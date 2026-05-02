@@ -151,20 +151,20 @@ robot2_task_node:
     camera_r:  179.623
 
     # ── Conveyor pickup pose (end of the ODD belt) ───────────
-    conveyor_pickup_x: 144.543
-    conveyor_pickup_y: -653.358
-    conveyor_pickup_z:   65.755
-    conveyor_pickup_w:  179.608
-    conveyor_pickup_p:    1.085
-    conveyor_pickup_r:  91.031
+    conveyor_pickup_x: -192.767
+    conveyor_pickup_y: 668.535
+    conveyor_pickup_z:   14.681
+    conveyor_pickup_w:  179.611
+    conveyor_pickup_p:    0.075
+    conveyor_pickup_r:  117.298
 
     # ── Conveyor drop pose (end of the EVEN belt) ────────────
-    conveyor_drop_x:  -212.577
-    conveyor_drop_y:  -607.278
-    conveyor_drop_z:   65.755
-    conveyor_drop_w:  179.608
-    conveyor_drop_p:    1.085
-    conveyor_drop_r:  91.031
+    conveyor_drop_x:  146.401
+    conveyor_drop_y:  668.535
+    conveyor_drop_z:   14.681
+    conveyor_drop_w:  179.611
+    conveyor_drop_p:    0.075
+    conveyor_drop_r:  117.298
 
     # ── Gripper (Schunk, threshold in mm) ────────────────────
     # R2 uses the Schunk gripper — width >= gripper_open_width → 'open',
