@@ -31,9 +31,9 @@ robot1_task_node:
     robot_index: 1
 
     # ── Conveyor namespaces ──────────────────────────────────
-    drop_conveyor_ns:   bunsen  # R1 drops on the odd (bunsen) belt
-    pickup_conveyor_ns: beaker  # R1 picks up from the even (beaker) belt
-    drop_conveyor_cmd:  reverse
+    drop_conveyor_ns:   beaker  # R1 drops on beaker's belt (sends dice to R2)
+    pickup_conveyor_ns: bunsen  # R1 picks up from bunsen's belt (R2 sends dice back)
+    drop_conveyor_cmd:  forward
 
     # ── Proximity sensor ─────────────────────────────────────
     prox_sensor_side: right     # ← CALIBRATE: whichever side detects the even belt
@@ -110,9 +110,9 @@ robot2_task_node:
     robot_index: 2
 
     # ── Conveyor namespaces ──────────────────────────────────
-    drop_conveyor_ns:   beaker  # R2 drops on the even (beaker) belt
-    pickup_conveyor_ns: bunsen  # R2 picks up from the odd (bunsen) belt
-    drop_conveyor_cmd:  forward
+    drop_conveyor_ns:   bunsen  # R2 drops on bunsen's belt (sends dice to R1)
+    pickup_conveyor_ns: beaker  # R2 picks up from beaker's belt (R1 sends dice on it)
+    drop_conveyor_cmd:  reverse
 
     # ── Proximity sensor ─────────────────────────────────────
     prox_sensor_side: left
