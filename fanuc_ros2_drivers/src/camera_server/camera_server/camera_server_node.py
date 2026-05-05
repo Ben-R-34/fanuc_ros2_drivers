@@ -110,14 +110,22 @@ class CameraServerNode(Node):
     # Camera lifecycle
     # ------------------------------------------------------------------
 
-    def _open_camera(self):
-        try:
-            idx = self.get_parameter('camera_index').value
-            self._h_cam, self._frame_buf, self._is_color = open_camera(idx)
-            self.get_logger().info(f"MindVision camera {idx} opened and warmed up")
-        except Exception as exc:
-            self.get_logger().error(f"Failed to open camera: {exc}")
-            self._h_cam = None
+    def _open_camera(self, retries: int = 5, delay: float = 5.0):
+        idx = self.get_parameter('camera_index').value
+        for attempt in range(1, retries + 1):
+            try:
+                self._h_cam, self._frame_buf, self._is_color = open_camera(idx)
+                self.get_logger().info(f"MindVision camera {idx} opened")
+                return
+            except Exception as exc:
+                self.get_logger().warn(
+                    f"Camera open failed (attempt {attempt}/{retries}): {exc}"
+                    + (f" — retrying in {delay:.0f}s" if attempt < retries else "")
+                )
+                if attempt < retries:
+                    time.sleep(delay)
+        self.get_logger().error("Could not open camera after retries")
+        self._h_cam = None
 
     def _grab_frame(self):
         if self._h_cam is None:
