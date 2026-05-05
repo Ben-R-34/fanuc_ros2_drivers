@@ -88,6 +88,18 @@ def detect_top(retries=10):
     return None
 
 
+def prompt_pip(label: str) -> int:
+    """Ask the operator to manually enter the upward-facing pip count."""
+    while True:
+        try:
+            val = int(input(f'\n  Camera unavailable. Enter pip count for {label} (1-6): '))
+            if 1 <= val <= 6:
+                return val
+            print('  Value must be 1-6.')
+        except ValueError:
+            print('  Please enter a number between 1 and 6.')
+
+
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 def _place_and_go_home():
@@ -128,9 +140,7 @@ if __name__ == '__main__':
         time.sleep(0.8)                                          # let arm settle before taking photo
         face_1 = detect_top()                                    # read face visible at camera pose
         if face_1 is None:
-            print('  Camera failed — aborting.')
-            _place_and_go_home()
-            sys.exit(1)
+            face_1 = prompt_pip('face 1 (current top)')
         print(f'  Camera reads: {face_1}')
 
         # ── Discovery rotation ────────────────────────────────────────────────
@@ -145,9 +155,7 @@ if __name__ == '__main__':
         time.sleep(0.8)                                          # let arm settle before taking photo
         face_2 = detect_top()                                    # read face after the roll
         if face_2 is None:
-            print('  Camera failed — aborting.')
-            _place_and_go_home()
-            sys.exit(1)
+            face_2 = prompt_pip('face 2 (after discovery roll)')
         print(f'  Camera reads: {face_2}')
 
         # ── Reconstruct full die orientation ──────────────────────────────────

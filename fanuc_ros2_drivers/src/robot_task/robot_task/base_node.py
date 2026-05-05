@@ -673,6 +673,29 @@ class RobotTaskBase(Node):
                 )
                 await loop.run_in_executor(None, time.sleep, settle if settle > 0 else 0.5)
 
+        if self._last_pip_count == 0:
+            pass_label = {0: 'face 1 (current top)', 1: 'face 2 (after discovery roll)',
+                          2: 'final confirm (current top)'}.get(self._camera_pass, f'pass {self._camera_pass}')
+            self.get_logger().warn(
+                f"[INSPECT_AT_CAMERA] camera failed — prompting operator for manual input"
+            )
+            def _prompt_manual():
+                while True:
+                    try:
+                        val = int(input(
+                            f"\n  [robot {self.robot_index}] Camera unavailable. "
+                            f"Enter pip count for {pass_label} (1-6): "
+                        ))
+                        if 1 <= val <= 6:
+                            return val
+                        print("  Value must be 1-6.")
+                    except ValueError:
+                        print("  Please enter a number between 1 and 6.")
+            self._last_pip_count = await loop.run_in_executor(None, _prompt_manual)
+            self.get_logger().info(
+                f"[INSPECT_AT_CAMERA] operator entered: {self._last_pip_count}"
+            )
+
         return State.RELEASE_CAMERA
 
     async def _handle_release_camera(self):
