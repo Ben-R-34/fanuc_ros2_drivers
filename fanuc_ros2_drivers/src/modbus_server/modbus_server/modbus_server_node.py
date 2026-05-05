@@ -69,7 +69,9 @@ class ModbusServerNode(Node):
         host = self.get_parameter('host').value
         port = self.get_parameter('port').value
         try:
-            machine_ip = socket.gethostbyname(socket.gethostname())
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.connect(('8.8.8.8', 80))
+                machine_ip = s.getsockname()[0]
         except OSError:
             machine_ip = 'unknown'
         self.get_logger().info(
