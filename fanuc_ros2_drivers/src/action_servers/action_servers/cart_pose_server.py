@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import sys
 import os
+import time
 import rclpy
 
 import dependencies.FANUCethernetipDriver as FANUCethernetipDriver
@@ -98,13 +99,13 @@ class cart_pose_server(Node):
                 goal_handle.publish_feedback(feedback_msg) # Send value
 
                 feedback_msg.distance_left = self.bot.read_current_cartesian_pose() # Update cur pos
+                time.sleep(0.05)
 
-            
             goal_handle.succeed()
             result = CartPose.Result()
             result.success = True
         except:
-            goal_handle.canceled()
+            goal_handle.abort()
             result = CartPose.Result()
             result.success = False
         self.goal = CartPose.Goal() #Reset

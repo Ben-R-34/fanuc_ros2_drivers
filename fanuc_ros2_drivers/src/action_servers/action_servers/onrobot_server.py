@@ -38,10 +38,10 @@ class onrobot_gripper_server(Node):
         self.goal = goal_request 
         
         # Check that it recieved a valid goal
-        if self.goal.width > 160 | self.goal.width < 0:
+        if self.goal.width > 160 or self.goal.width < 0:
             self.get_logger().info(f'Width should be between [0,160], got: {self.goal.width}')
             return GoalResponse.REJECT
-        if self.goal.force > 120 | self.goal.force < 0:
+        if self.goal.force > 120 or self.goal.force < 0:
             self.get_logger().info(f'Force should be between [0,120], got: {self.goal.force}')
             return GoalResponse.REJECT
         else:
