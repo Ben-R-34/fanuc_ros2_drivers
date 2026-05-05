@@ -17,6 +17,7 @@ Usage:
 """
 
 import asyncio
+import socket
 import threading
 
 import rclpy
@@ -65,10 +66,15 @@ class ModbusServerNode(Node):
         if log_interval > 0:
             self.create_timer(log_interval, self._log_state)
 
+        host = self.get_parameter('host').value
+        port = self.get_parameter('port').value
+        try:
+            machine_ip = socket.gethostbyname(socket.gethostname())
+        except OSError:
+            machine_ip = 'unknown'
         self.get_logger().info(
-            f"Modbus server node started — "
-            f"{self.get_parameter('host').value}:"
-            f"{self.get_parameter('port').value}"
+            f"Modbus server listening on {host}:{port}  "
+            f"(machine IP: {machine_ip})"
         )
 
     # ------------------------------------------------------------------
@@ -100,8 +106,6 @@ class ModbusServerNode(Node):
     async def _serve(self):
         host = self.get_parameter('host').value
         port = self.get_parameter('port').value
-        self.get_logger().info(f"Modbus TCP server listening on {host}:{port}")
-        # StartAsyncTcpServer blocks until the event loop is stopped
         await StartAsyncTcpServer(context=self._mb_context, address=(host, port))
 
     # ------------------------------------------------------------------
