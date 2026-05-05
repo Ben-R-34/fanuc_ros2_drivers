@@ -17,7 +17,9 @@ Usage:
 """
 
 import asyncio
+import signal
 import socket
+import sys
 import threading
 
 import rclpy
@@ -152,6 +154,17 @@ class ModbusServerNode(Node):
 def main(args=None):
     rclpy.init(args=args)
     node = ModbusServerNode()
+
+    # SIGTERM (sent by ros2 launch on shutdown) does not raise KeyboardInterrupt.
+    # Without this handler the asyncio event loop is never stopped cleanly, leaving
+    # port 1502 in TIME_WAIT and blocking the next launch for ~60 seconds.
+    def _on_sigterm(sig, frame):
+        node.destroy_node()
+        rclpy.shutdown()
+        sys.exit(0)
+
+    signal.signal(signal.SIGTERM, _on_sigterm)
+
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:

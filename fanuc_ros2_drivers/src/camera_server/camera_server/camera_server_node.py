@@ -24,6 +24,7 @@ Requires: pymodbus >= 3.0, mvsdk, opencv-python
 import contextlib
 import io
 import os as _os
+import signal
 import sys as _sys
 import time
 
@@ -110,9 +111,22 @@ class CameraServerNode(Node):
     # Camera lifecycle
     # ------------------------------------------------------------------
 
+    def _release_camera(self):
+        """Uninitialize the camera handle, silently ignoring errors."""
+        if self._h_cam is not None:
+            try:
+                mvsdk.CameraStop(self._h_cam)
+                mvsdk.CameraUnInit(self._h_cam)
+            except Exception:
+                pass
+            self._h_cam = None
+
     def _open_camera(self, retries: int = 5, delay: float = 5.0):
         idx = self.get_parameter('camera_index').value
         for attempt in range(1, retries + 1):
+            # Always release any stale handle before re-attempting — this clears
+            # err:-14 (device busy) left by a previous crashed session.
+            self._release_camera()
             try:
                 self._h_cam, self._frame_buf, self._is_color = open_camera(idx)
                 self.get_logger().info(f"MindVision camera {idx} opened")
@@ -125,7 +139,6 @@ class CameraServerNode(Node):
                 if attempt < retries:
                     time.sleep(delay)
         self.get_logger().error("Could not open camera after retries")
-        self._h_cam = None
 
     def _grab_frame(self):
         if self._h_cam is None:
@@ -133,7 +146,11 @@ class CameraServerNode(Node):
         try:
             return grab_frame(self._h_cam, self._frame_buf, self._is_color)
         except Exception as exc:
-            self.get_logger().error(f"Frame grab failed: {exc}")
+            # err:-37 (network send error) means the GigE session is stale.
+            # Release and reopen so the next capture attempt gets a fresh handle.
+            self.get_logger().error(f"Frame grab failed: {exc} — reinitializing camera")
+            self._release_camera()
+            self._open_camera()
             return None
 
     # ------------------------------------------------------------------
@@ -222,12 +239,7 @@ class CameraServerNode(Node):
     # ------------------------------------------------------------------
 
     def destroy_node(self):
-        if self._h_cam is not None:
-            try:
-                mvsdk.CameraStop(self._h_cam)
-                mvsdk.CameraUnInit(self._h_cam)
-            except Exception:
-                pass
+        self._release_camera()
         self._client.close()
         super().destroy_node()
 
@@ -239,6 +251,17 @@ class CameraServerNode(Node):
 def main(args=None):
     rclpy.init(args=args)
     node = CameraServerNode()
+
+    # SIGTERM (sent by ros2 launch on shutdown) does not raise KeyboardInterrupt,
+    # so the finally block below would never run without an explicit handler.
+    # Release the camera on SIGTERM so the GigE session is not left open.
+    def _on_sigterm(sig, frame):
+        node.destroy_node()
+        rclpy.shutdown()
+        _sys.exit(0)
+
+    signal.signal(signal.SIGTERM, _on_sigterm)
+
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:
