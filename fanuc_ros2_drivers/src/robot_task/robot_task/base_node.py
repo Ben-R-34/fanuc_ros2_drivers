@@ -680,17 +680,24 @@ class RobotTaskBase(Node):
                 f"[INSPECT_AT_CAMERA] camera failed — prompting operator for manual input"
             )
             def _prompt_manual():
-                while True:
-                    try:
-                        val = int(input(
-                            f"\n  [robot {self.robot_index}] Camera unavailable. "
-                            f"Enter pip count for {pass_label} (1-6): "
-                        ))
-                        if 1 <= val <= 6:
-                            return val
-                        print("  Value must be 1-6.")
-                    except ValueError:
-                        print("  Please enter a number between 1 and 6.")
+                # ros2 launch redirects stdin to /dev/null, so input() gets EOF
+                # immediately. Open /dev/tty directly to reach the controlling
+                # terminal regardless of how the process was launched.
+                prompt = (
+                    f"\n  [robot {self.robot_index}] Camera unavailable. "
+                    f"Enter pip count for {pass_label} (1-6): "
+                )
+                with open('/dev/tty', 'r') as tty:
+                    while True:
+                        print(prompt, end='', flush=True)
+                        line = tty.readline().strip()
+                        try:
+                            val = int(line)
+                            if 1 <= val <= 6:
+                                return val
+                            print("  Value must be 1-6.")
+                        except ValueError:
+                            print("  Please enter a number between 1 and 6.")
             self._last_pip_count = await loop.run_in_executor(None, _prompt_manual)
             self.get_logger().info(
                 f"[INSPECT_AT_CAMERA] operator entered: {self._last_pip_count}"
