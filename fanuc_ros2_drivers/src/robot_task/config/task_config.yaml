@@ -73,7 +73,7 @@ robot1_task_node:
 
     # ── Conveyor pickup pose (end of the EVEN belt) ──────────
     conveyor_pickup_x:  144.543   # ← CALIBRATE
-    conveyor_pickup_y:  -653.358   # ← CALIBRATE
+    conveyor_pickup_y:  -633.358   # ← CALIBRATE
     conveyor_pickup_z:  63.834   # ← CALIBRATE
     conveyor_pickup_w:  179.609
     conveyor_pickup_p:  0.085

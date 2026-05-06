@@ -20,15 +20,14 @@
 # All coordinates: [X, Y, Z, W, P, R]  (mm / degrees, robot user-frame)
 # ============================================================
 
-travel_z: 100.0   # mm clearance above any place/pick Z — CALIBRATE if needed
+travel_z: 80.0   # mm clearance above any place/pick Z — CALIBRATE if needed
 
 sequences:
 
   # ── Direct rotations ────────────────────────────────────────────────────────
   # Replace all coordinate values with Robot 2's calibrated positions.
 
-  roll_forward:
-    - [move,  [483.417, 374.466, -60.0, 88.209, -62.211, 179.652]]   # ← CALIBRATE: approach roll area
+  roll_forward:  # ← CALIBRATE: approach roll area
     - [place, [483.417, 374.466, -129.889, 88.209, -62.211, 179.652]]   # ← CALIBRATE: set die at roll area
     - [move,  [483.417, 374.466, -29.0, 88.209, -62.211, 179.652]]   # ← CALIBRATE: lift above roll area
     - [move,  [481.785, 392.418, -68.805, 179.003, 0.774, 114.487]]   # ← CALIBRATE: above rolled-die location
@@ -58,6 +57,7 @@ sequences:
     - [place, [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]]
     # roll_forward (8 steps) — copy from roll_forward above after calibrating
     - [move,  [481.785, 392.418, -60.0, 88.209, -62.211, 179.652]]   # ← CALIBRATE: approach roll area
+    - [pick,  [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]]   # ← CALIBRATE: pick with neutral wrist
 
 
   roll_left:
@@ -68,6 +68,7 @@ sequences:
     - [place, [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]] 
     # roll_forward (8 steps)
     - [move,  [481.785, 392.418, -60.0, 88.209, -62.211, 179.652]]   # ← CALIBRATE: approach roll area
+    - [pick,  [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]]   # ← CALIBRATE: pick with neutral wrist
 
 
   roll_backward:
@@ -82,4 +83,5 @@ sequences:
     - [pick,  [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]]   # ← CALIBRATE: pick with neutral wrist
     # roll_forward
     - [move,  [481.785, 392.418, -60.0, 88.209, -62.211, 179.652]]   # ← CALIBRATE: approach roll area
+    - [pick,  [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]]   # ← CALIBRATE: pick with neutral wrist
 
