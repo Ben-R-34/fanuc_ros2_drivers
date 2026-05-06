@@ -80,7 +80,7 @@ robot1_task_node:
     conveyor_pickup_r:  91.031
 
     # ── Conveyor drop pose (end of the ODD belt) ─────────────
-    conveyor_drop_x:  -210.577     # ← CALIBRATE
+    conveyor_drop_x:  -204.577     # ← CALIBRATE
     conveyor_drop_y:  -607.278     # ← CALIBRATE
     conveyor_drop_z:  65.755     # ← CALIBRATE
     conveyor_drop_w:  179.608
