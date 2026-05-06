@@ -55,10 +55,9 @@ sequences:
     - [place, [481.785, 392.418, -121.029, 179.003, 0.774, -151.826]]   # ← CALIBRATE: place at CCW-spun WPR
     - [pick,  [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]]   # ← CALIBRATE: pick with neutral wrist
     - [place, [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]]
+    - [pick,  [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]] 
     # roll_forward (8 steps) — copy from roll_forward above after calibrating
     - [move,  [481.785, 392.418, -60.0, 88.209, -62.211, 179.652]]   # ← CALIBRATE: approach roll area
-    - [pick,  [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]]   # ← CALIBRATE: pick with neutral wrist
-
 
   roll_left:
     # spin_cw (6 steps)
@@ -66,10 +65,9 @@ sequences:
     - [place, [481.785, 392.418, -121.029, 179.003, 0.774, -151.826]]   # ← CALIBRATE: place at CCW-spun WPR
     - [pick,  [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]]   # ← CALIBRATE: pick with neutral wrist
     - [place, [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]] 
+    - [pick,  [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]] 
     # roll_forward (8 steps)
     - [move,  [481.785, 392.418, -60.0, 88.209, -62.211, 179.652]]   # ← CALIBRATE: approach roll area
-    - [pick,  [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]]   # ← CALIBRATE: pick with neutral wrist
-
 
   roll_backward:
     # spin_ccw + spin_ccw + roll_forward (20 steps total)
@@ -77,11 +75,14 @@ sequences:
     - [move,  [481.785, 392.418, -60.029, 179.003, 0.774, -151.826]]   # ← CALIBRATE: rotate wrist CCW
     - [place, [481.785, 392.418, -121.029, 179.003, 0.774, -151.826]]   # ← CALIBRATE: place at CCW-spun WPR
     - [pick,  [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]]   # ← CALIBRATE: pick with neutral wrist
+    - [place, [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]]
+    - [pick,  [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]] 
     # spin_ccw #2
     - [move,  [481.785, 392.418, -60.029, 179.003, 0.774, -151.826]]   # ← CALIBRATE: rotate wrist CCW
     - [place, [481.785, 392.418, -121.029, 179.003, 0.774, -151.826]]   # ← CALIBRATE: place at CCW-spun WPR
     - [pick,  [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]]   # ← CALIBRATE: pick with neutral wrist
+    - [place, [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]]
+    - [pick,  [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]] 
     # roll_forward
     - [move,  [481.785, 392.418, -60.0, 88.209, -62.211, 179.652]]   # ← CALIBRATE: approach roll area
-    - [pick,  [481.785, 392.418, -121.029, 179.003, 0.774, 114.487]]   # ← CALIBRATE: pick with neutral wrist
 
