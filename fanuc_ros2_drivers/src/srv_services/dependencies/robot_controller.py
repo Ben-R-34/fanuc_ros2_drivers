@@ -20,6 +20,7 @@
 
 # Imports
 import math
+import time
 import typing
 from . import FANUCethernetipDriver
 
@@ -33,8 +34,23 @@ class robot:
         @param robotIP      IP address of robot
         """
         self.robot_IP = robotIP
-        self.CurJointPosList = FANUCethernetipDriver.returnJointCurrentPosition(self.robot_IP)
-        self.CurCartesianPosList = FANUCethernetipDriver.returnCartesianCurrentPostion(self.robot_IP)
+
+        # Retry the initial EtherNet/IP reads so nodes survive a slow robot boot
+        # or a brief network hiccup at launch time.
+        _retries = 10
+        _delay   = 3.0
+        for _attempt in range(1, _retries + 1):
+            try:
+                self.CurJointPosList      = FANUCethernetipDriver.returnJointCurrentPosition(self.robot_IP)
+                self.CurCartesianPosList  = FANUCethernetipDriver.returnCartesianCurrentPostion(self.robot_IP)
+                break
+            except Exception as _exc:
+                if _attempt < _retries:
+                    print(f"[robot_controller] connect attempt {_attempt}/{_retries} failed "
+                          f"({_exc}) — retrying in {_delay:.0f}s")
+                    time.sleep(_delay)
+                else:
+                    raise
         self.PRNumber = 1 # This is the position register for holding coordinates
         self.start_register = 1
         self.sync_register = 2
